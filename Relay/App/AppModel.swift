@@ -30,11 +30,7 @@ final class AppModel {
     @ObservationIgnored private var startRequest = StartRequest()
     /// The latest language change's follow-up; a newer change cancels it.
     @ObservationIgnored private var languageChange: Task<Void, Never>?
-    /// Timing and loudness of recent messages from every phone, for `CrossTalk`. In memory only.
-    @ObservationIgnored private var heardRecords: [CrossTalk.Heard] = []
-
-    /// Cross-talk copies arrive within seconds of each other; older records only slow the comparison.
-    private static let heardRecordLimit = 100
+    @ObservationIgnored private var heardLog = HeardLog()
 
     init() {
         seatLanguages = Preferences.load(SeatLanguages.self, .seatLanguages) ?? .initial
@@ -186,7 +182,7 @@ final class AppModel {
             id: UUID(), phone: link.phone.displayName, speakerName: speakerName,
             language: hypothesis.language, text: hypothesis.text, start: heard.start, end: heard.end, level: heard.level
         )
-        record(shared)
+        heardLog.record(shared)
         conversation.append(Utterance(
             id: shared.id, seat: seatLanguages.seat(for: hypothesis.language) ?? .near,
             sourceLanguage: hypothesis.language, sourceText: hypothesis.text, spokenAt: heard.end,
@@ -196,6 +192,25 @@ final class AppModel {
             link.send(.utterance(shared))
             hideCrossTalk()
         }
+        save()
+        scheduleTranslations()
+    }
+
+    /// Fixes a misheard message and translates it again; linked phones get the fix too.
+    func correct(_ id: UUID, to text: String) {
+        guard let seat = conversation.utterances.first(where: { $0.id == id })?.seat,
+              Correction.editableSeats(linked: link.isLinked).contains(seat),
+              let corrected = conversation.correct(id, to: text)
+        else { return }
+        if link.isLinked {
+            link.send(.correction(Correction(id: id, phone: link.phone.displayName, text: corrected)))
+        }
+        Announcer.say("Corrected. Translating again.")
+        retranslate(id)
+    }
+
+    private func retranslate(_ id: UUID) {
+        failedTranslations = failedTranslations.filter { $0.utteranceID != id }
         save()
         scheduleTranslations()
     }
@@ -241,7 +256,7 @@ final class AppModel {
             for person in link.people {
                 link.send(.hello(person), to: [peer])
             }
-            let history = conversation.utterances.map(sharedCopy)
+            let history = conversation.utterances.map { heardLog.shared($0, myPhone: link.phone.displayName) }
             link.send(.conversation(id: conversation.id, createdAt: conversation.createdAt, history: history), to: [peer])
         case .waiting, .guest:
             link.send(.hello(me))
@@ -263,12 +278,22 @@ final class AppModel {
             Task { await adopt(Conversation(id: id, createdAt: min(createdAt, now)), history: history) }
         case .utterance(let received):
             let shared = received.onLocalClock(receivedAt: .now, allowedDelay: SharedUtterance.deliveryAllowance)
-            guard !conversation.contains(shared.id), !heardRecords.contains(where: { $0.id == shared.id }) else { return }
-            record(shared)
-            conversation.append(utterance(from: shared))
+            guard !conversation.contains(shared.id), !heardLog.contains(shared.id) else { return }
+            heardLog.record(shared)
+            conversation.append(Utterance(shared, myPhone: link.phone.displayName))
             hideCrossTalk()
             save()
             scheduleTranslations()
+        case .correction(let correction):
+            // A host forwards corrections before this check, so every phone makes it.
+            guard correction.isAllowed(owner: heardLog.phone(of: correction.id)) else {
+                Diagnostics.link.error("dropped a correction from a phone that didn't hear the message")
+                return
+            }
+            if conversation.correct(correction.id, to: correction.text) != nil {
+                Diagnostics.link.info("applied a correction")
+                retranslate(correction.id)
+            }
         }
     }
 
@@ -277,44 +302,18 @@ final class AppModel {
         await flushSaves()
         var adopted = shared
         for message in history {
-            adopted.append(utterance(from: message))
+            adopted.append(Utterance(message, myPhone: link.phone.displayName))
         }
         replaceConversation(with: adopted)
-        history.forEach(record)
+        history.forEach { heardLog.record($0) }
         save()
         relisten()
-    }
-
-    private func utterance(from shared: SharedUtterance) -> Utterance {
-        Utterance(
-            id: shared.id, seat: shared.phone == link.phone.displayName ? .near : .far,
-            sourceLanguage: shared.language, sourceText: shared.text, spokenAt: shared.end,
-            speakerName: shared.speakerName
-        )
-    }
-
-    /// A message as it's shared, with its timing and loudness when this phone still has them.
-    private func sharedCopy(of utterance: Utterance) -> SharedUtterance {
-        let known = heardRecords.first { $0.id == utterance.id }
-        return SharedUtterance(
-            id: utterance.id, phone: known?.phone ?? (utterance.seat == .near ? link.phone.displayName : ""),
-            speakerName: utterance.speakerName, language: utterance.sourceLanguage, text: utterance.sourceText,
-            start: known?.start ?? utterance.spokenAt, end: known?.end ?? utterance.spokenAt,
-            level: known?.level ?? AudioMath.silenceDecibels
-        )
-    }
-
-    private func record(_ shared: SharedUtterance) {
-        heardRecords.append(CrossTalk.Heard(shared))
-        if heardRecords.count > Self.heardRecordLimit {
-            heardRecords.removeFirst(heardRecords.count - Self.heardRecordLimit)
-        }
     }
 
     /// Removes messages that are quieter copies of another phone's message. Every phone runs the same
     /// rule on the same messages, so all of them hide the same copies.
     private func hideCrossTalk() {
-        let hidden = CrossTalk.duplicates(in: heardRecords).filter(conversation.contains)
+        let hidden = heardLog.crossTalk(in: conversation)
         guard !hidden.isEmpty else { return }
         Diagnostics.link.info("hid \(hidden.count) cross-talk copies")
         conversation.remove(hidden)
@@ -329,8 +328,13 @@ final class AppModel {
         let jobs = conversation.missingTranslations(into: targets)
             .filter { !translations.isRunning($0.key) && !failedTranslations.contains($0.key) }
         for job in jobs {
-            translations.run(job, onSlow: { [weak self] in self?.failedTranslations.insert(job.key) }) { [weak self] outcome in
+            translations.run(job, onSlow: { [weak self] in
+                guard let self, conversation.isCurrent(job) else { return }
+                failedTranslations.insert(job.key)
+            }) { [weak self] outcome in
                 guard let self else { return }
+                // The message was corrected while this ran: translate the new text instead.
+                guard conversation.isCurrent(job) else { return scheduleTranslations() }
                 switch outcome {
                 case .success(let result):
                     failedTranslations.remove(job.key)
@@ -477,7 +481,7 @@ final class AppModel {
     private func replaceConversation(with next: Conversation = Conversation(createdAt: .now)) {
         conversation = next
         failedTranslations.removeAll()
-        heardRecords = []
+        heardLog = HeardLog()
     }
 
     func flushSaves() async {

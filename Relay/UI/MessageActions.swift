@@ -1,0 +1,58 @@
+import RelayCore
+import SwiftUI
+
+/// Edits messages whose seat is in `seats` (see `Correction.editableSeats`).
+struct MessageEditor {
+    let seats: Set<Seat>
+    let edit: (UUID) -> Void
+}
+
+extension EnvironmentValues {
+    /// Opens a message as a "Show them" card; nil where messages can't be shown that way (History, or
+    /// while linked to other phones).
+    @Entry var showMessage: ((UUID) -> Void)?
+    /// Nil where messages can't be edited (History).
+    @Entry var messageEditor: MessageEditor?
+}
+
+/// What a message does when touched, where it's available: a tap shows it as a "Show them" card, and a
+/// long press on one this phone may correct offers Edit.
+struct MessageActions: ViewModifier {
+    let id: UUID
+    let seat: Seat
+    /// What Copy puts on the clipboard: the menu replaces text selection's own Copy.
+    let copyText: String
+    @Environment(\.showMessage) private var showMessage
+    @Environment(\.messageEditor) private var editor
+
+    func body(content: Content) -> some View {
+        content
+            .onTapGesture { showMessage?(id) }
+            .accessibilityAddTraits(showMessage == nil ? [] : .isButton)
+            .accessibilityHint(showMessage == nil ? "" : "Shows it full screen, to turn toward the other person")
+            .modifier(EditMenu(edit: edit, copyText: copyText))
+    }
+
+    private var edit: (() -> Void)? {
+        guard let editor, editor.seats.contains(seat) else { return nil }
+        return { [id] in editor.edit(id) }
+    }
+}
+
+private struct EditMenu: ViewModifier {
+    let edit: (() -> Void)?
+    let copyText: String
+
+    func body(content: Content) -> some View {
+        if let edit {
+            content
+                .contextMenu {
+                    Button("Edit", systemImage: "pencil", action: edit)
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = copyText }
+                }
+                .accessibilityAction(named: "Edit", edit)
+        } else {
+            content
+        }
+    }
+}

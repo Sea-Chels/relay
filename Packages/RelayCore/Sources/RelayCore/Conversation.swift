@@ -24,7 +24,7 @@ public struct Utterance: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public let seat: Seat
     public let sourceLanguage: LanguageID
-    public let sourceText: String
+    public internal(set) var sourceText: String
     public let spokenAt: Date
     /// The name of whoever said it, from their phone's settings; nil when it's unknown or unset.
     public let speakerName: String?
@@ -108,6 +108,24 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
         guard let index = utterances.firstIndex(where: { $0.id == key.utteranceID }) else { return false }
         utterances[index].translations[key.target] = result
         return true
+    }
+
+    /// Replaces a message's text and drops its translations, so they're made again from the new text.
+    /// Returns the cleaned text, or nil when there's no such message or nothing changed.
+    @discardableResult
+    public mutating func correct(_ id: UUID, to text: String) -> String? {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, let index = utterances.firstIndex(where: { $0.id == id }),
+              utterances[index].sourceText != cleaned
+        else { return nil }
+        utterances[index].sourceText = cleaned
+        utterances[index].translations = [:]
+        return cleaned
+    }
+
+    /// False once the job's message is gone or was corrected after the job started: its result is stale.
+    public func isCurrent(_ job: TranslationJob) -> Bool {
+        utterances.contains { $0.id == job.key.utteranceID && $0.sourceText == job.text }
     }
 
     /// Every (utterance, target language) pair still lacking a translation, oldest utterance first.

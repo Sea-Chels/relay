@@ -28,6 +28,8 @@ Each language button has a speaker toggle next to it: turned on, translations in
 
 Tap any message to show it full screen in large type, in the other person's language, to turn the phone toward them; tap again to close.
 
+Long-press a misheard message and choose Edit to fix its words; Relay translates it again. In a shared conversation you can edit only your own messages, and the fix reaches the other phones (each phone checks it came from the phone that heard the message).
+
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 
 ### Several phones, one conversation
@@ -103,6 +105,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   SealedCodec.swift         AES-GCM seal/open for anything written to disk
   PeerProtocol.swift        what phones send each other; join codes
   CrossTalk.swift           hides the quieter copy when one voice reaches two phones
+  HeardLog.swift            which phone heard each recent message, in memory
   GuestList.swift           who's in a shared conversation: join requests, allow, decline
   LinkedJoin.swift          when a join link opened from the Camera app may join
   PinLock.swift             app PIN rules, wrong-guess waits, kill switches
@@ -124,8 +127,8 @@ Relay/
                             Speaker
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
-                            RequirementsList, WelcomeView, RoundIconButton, ShowThemCard, AppLockSettings,
-                            LockView
+                            RequirementsList, WelcomeView, RoundIconButton, ShowThemCard, MessageActions,
+                            EditMessageSheet, AppLockSettings, LockView
 ```
 
 ## Adding a language

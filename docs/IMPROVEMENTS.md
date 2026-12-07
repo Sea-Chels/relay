@@ -84,7 +84,7 @@ OK. Each step's status is kept up to date here.
   dismiss.
 - Works with VoiceOver and Dynamic Type; the content behind it is hidden from VoiceOver while it's up.
 
-### 2.3 Correct and retranslate. Status: not started
+### 2.3 Correct and retranslate. Status: built and tested; in the phase 2 review
 - Long-press your own message → Edit. The fixed text replaces the original and is translated again.
 - In a shared conversation the correction reaches the other phones: a new `PeerMessage` case, version
   bump, and a `PeerRouting` rule that only a message's own phone may correct it.

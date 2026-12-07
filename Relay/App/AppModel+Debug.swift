@@ -8,7 +8,8 @@ extension AppModel {
     ///
     /// Sharing: `-debugHost` starts sharing and logs the code; `-debugAutoAllow` lets every joiner in;
     /// `-debugJoin CODE` joins it. `-debugSay TEXT` adds TEXT as this phone's message (once linked, when
-    /// joining), because the simulator can't recognize speech.
+    /// joining), because the simulator can't recognize speech. `-debugCorrect TEXT` then corrects it to
+    /// TEXT at once, while its first translation is still running, and logs what the message ended with.
     ///
     /// App lock: `-debugSetPin CODE` and `-debugSetEraseCode CODE` set them and lock the app;
     /// `-debugGuess CODE` (repeatable) enters a code on the lock screen and logs the answer.
@@ -28,7 +29,7 @@ extension AppModel {
     /// heard (the rate only; never the words).
     ///
     /// Screens: `-debugFinishWelcome` marks the first-launch welcome done. Elsewhere, `-debugShowShare`
-    /// opens sharing, `-debugShowCard` the newest message as a "Show them" card, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
+    /// opens sharing, `-debugShowCard` the newest message as a "Show them" card, `-debugShowEdit` for editing, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
     /// opens a link as the Camera app would.
     /// Word-level edit distance over the expected word count; case and punctuation ignored.
     private static func wordErrorRate(heard: String, expected: String) -> Double {
@@ -79,6 +80,14 @@ extension AppModel {
                 start: end.addingTimeInterval(-2), end: end, level: -25
             ))
             await flushSaves()
+        }
+        if let text = value(after: "-debugCorrect"), let said = conversation.utterances.last {
+            correct(said.id, to: text)
+            try? await Task.sleep(for: .seconds(6))
+            let fixed = conversation.utterances.first { $0.id == said.id }
+            Diagnostics.translation.info(
+                "debug correction: text replaced \(fixed?.sourceText == text), translations \(fixed?.translations.count ?? 0)"
+            )
         }
         if let pin = value(after: "-debugSetPin") {
             await lock.setPin(pin)

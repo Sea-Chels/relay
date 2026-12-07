@@ -1,29 +1,6 @@
 import RelayCore
 import SwiftUI
 
-extension EnvironmentValues {
-    /// Opens a message as a "Show them" card; nil where messages can't be shown that way (History, or
-    /// while linked to other phones).
-    @Entry var showMessage: ((UUID) -> Void)?
-}
-
-/// Makes a message open as a "Show them" card when tapped, where that's available.
-struct ShowsFullScreen: ViewModifier {
-    let id: UUID
-    @Environment(\.showMessage) private var showMessage
-
-    func body(content: Content) -> some View {
-        if let showMessage {
-            content
-                .onTapGesture { showMessage(id) }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Shows it full screen, to turn toward the other person")
-        } else {
-            content
-        }
-    }
-}
-
 /// One message full screen in large type, in the language of whoever didn't say it (see `ShowThem`),
 /// to turn the phone toward them. Follows the message live, so a translation still coming fills in.
 struct ShowThemCard: View {

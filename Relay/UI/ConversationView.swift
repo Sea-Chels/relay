@@ -11,6 +11,8 @@ struct ConversationView: View {
     @State private var showingShare = false
     /// The message on the "Show them" card, if one is up.
     @State private var shownMessage: UUID?
+    /// The message being corrected, if the edit sheet is up.
+    @State private var editing: EditedMessage?
 
     /// Linked phones always use one chat: each phone is its owner's, so there's no one across the table.
     private var isSingleChat: Bool {
@@ -31,6 +33,17 @@ struct ConversationView: View {
         }
         .accessibilityHidden(shownCard != nil)
         .environment(\.showMessage, model.link.isLinked ? nil : { shownMessage = $0 })
+        .environment(\.messageEditor, MessageEditor(seats: Correction.editableSeats(linked: model.link.isLinked)) { id in
+            editing = model.conversation.utterances.first { $0.id == id }.map { EditedMessage(id: id, text: $0.sourceText) }
+        })
+        .sheet(item: $editing) { message in
+            EditMessageSheet(original: message.text) { text in
+                model.correct(message.id, to: text)
+                editing = nil
+            } onCancel: {
+                editing = nil
+            }
+        }
         .overlay {
             if let (line, language) = shownCard {
                 ShowThemCard(line: line, language: language) { shownMessage = nil }
@@ -42,9 +55,12 @@ struct ConversationView: View {
         .animation(Theme.Motion.settle, value: isSingleChat)
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-debugShowShare") { showingShare = true } }
-        // `-debugShowCard`: the newest message opens as a "Show them" card.
+        // `-debugShowCard` / `-debugShowEdit`: the newest message opens as a "Show them" card / for editing.
         .onChange(of: model.conversation.utterances.count, initial: true) {
-            if ProcessInfo.processInfo.arguments.contains("-debugShowCard") { shownMessage = model.conversation.utterances.last?.id }
+            let arguments = ProcessInfo.processInfo.arguments
+            guard let newest = model.conversation.utterances.last else { return }
+            if arguments.contains("-debugShowCard") { shownMessage = newest.id }
+            if arguments.contains("-debugShowEdit") { editing = EditedMessage(id: newest.id, text: newest.sourceText) }
         }
         #endif
         .onChange(of: model.joinLinks.code, initial: true) { _, code in
@@ -202,4 +218,9 @@ private struct MicOrb: View {
         case .hearing: "waveform.badge.mic"
         }
     }
+}
+
+private struct EditedMessage: Identifiable {
+    let id: UUID
+    let text: String
 }

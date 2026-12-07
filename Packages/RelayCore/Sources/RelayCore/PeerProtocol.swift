@@ -43,6 +43,31 @@ public struct SharedUtterance: Codable, Sendable, Equatable {
     }
 }
 
+/// A fix to a message's text, from the phone that heard it.
+public struct Correction: Codable, Sendable, Equatable {
+    public let id: UUID
+    /// The phone sending it (see `Participant.phone`); a host stamps this, like `SharedUtterance.phone`.
+    public let phone: String
+    public let text: String
+
+    public init(id: UUID, phone: String, text: String) {
+        self.id = id
+        self.phone = phone
+        self.text = text
+    }
+
+    /// Only the phone that heard a message may correct it. `owner` is that phone, nil when unknown:
+    /// unknown is refused.
+    public func isAllowed(owner: String?) -> Bool {
+        owner == phone
+    }
+
+    /// Whose messages this phone may edit. Alone, it heard every message; linked, only its owner's.
+    public static func editableSeats(linked: Bool) -> Set<Seat> {
+        linked ? [.near] : Set(Seat.allCases)
+    }
+}
+
 /// Everything phones say to each other. Sent only inside the encrypted session.
 public enum PeerMessage: Codable, Sendable, Equatable {
     /// Sent on connecting, and again when the name or language changes. The host relays guests' hellos.
@@ -54,9 +79,10 @@ public enum PeerMessage: Codable, Sendable, Equatable {
     /// Host to a guest that just joined: the conversation to join, with what was said so far.
     case conversation(id: UUID, createdAt: Date, history: [SharedUtterance])
     case utterance(SharedUtterance)
+    case correction(Correction)
 
     /// Bumped on any change a phone running an older build couldn't read.
-    public static let version = 2
+    public static let version = 3
 
     private struct Envelope: Codable {
         let version: Int
@@ -136,6 +162,8 @@ public enum PeerRouting {
             return .hello(Participant(phone: sender, name: participant.name, language: participant.language))
         case .utterance(let shared):
             return .utterance(shared.from(sender))
+        case .correction(let correction):
+            return .correction(Correction(id: correction.id, phone: sender, text: correction.text))
         case .left, .declined, .conversation:
             return nil
         }

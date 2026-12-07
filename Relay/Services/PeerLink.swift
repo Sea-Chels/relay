@@ -287,7 +287,7 @@ final class PeerLink: NSObject {
                 role = .guest
                 Diagnostics.link.info("let in")
             }
-        case .utterance:
+        case .utterance, .correction:
             break
         }
         onMessage?(message)
@@ -311,6 +311,7 @@ private extension PeerMessage {
         case .declined: "declined"
         case .conversation(_, _, let history): "conversation of \(history.count)"
         case .utterance: "message"
+        case .correction: "correction"
         }
     }
 }
