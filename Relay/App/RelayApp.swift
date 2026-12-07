@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct RelayApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
     @State private var showingSetup = false
     @Environment(\.scenePhase) private var scenePhase
@@ -66,6 +67,16 @@ private struct PrivacyShield: View {
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+}
+
+/// Third-party keyboards with "full access" can send what's typed to their makers, so Relay accepts only
+/// Apple's keyboards. iOS switches to one automatically while Relay is in front.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication, shouldAllowExtensionPointIdentifier extensionPointIdentifier: UIApplication.ExtensionPointIdentifier
+    ) -> Bool {
+        extensionPointIdentifier != .keyboard
     }
 }
 
