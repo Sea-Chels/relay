@@ -37,7 +37,11 @@ struct SeatPanel: View {
                             .id(line.id)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    liveCaption.id(Self.liveCaptionID)
+                    if model.listener.state == .hearing {
+                        HearingIndicator(label: prompts.listening).id(Self.bottomID)
+                    } else {
+                        Color.clear.frame(height: 1).id(Self.bottomID)
+                    }
                 }
                 .padding(.vertical, Theme.Spacing.s)
                 .animation(Theme.Motion.settle, value: lines.count)
@@ -51,7 +55,7 @@ struct SeatPanel: View {
                 )
             )
             .overlay {
-                if lines.isEmpty && model.listener.live == nil {
+                if lines.isEmpty && model.listener.state != .hearing {
                     Text(language.info.nativeName)
                         .font(.system(.largeTitle, design: .rounded).weight(.bold))
                         .foregroundStyle(Theme.accent(seat).opacity(Theme.Opacity.glow))
@@ -59,30 +63,47 @@ struct SeatPanel: View {
                 }
             }
             .onChange(of: lines.count) {
-                proxy.scrollTo(Self.liveCaptionID, anchor: .bottom)
+                proxy.scrollTo(Self.bottomID, anchor: .bottom)
             }
-            .onChange(of: model.listener.live) {
-                proxy.scrollTo(Self.liveCaptionID, anchor: .bottom)
+            .onChange(of: model.listener.state) {
+                proxy.scrollTo(Self.bottomID, anchor: .bottom)
             }
         }
         .frame(maxHeight: .infinity)
     }
 
-    private static let liveCaptionID = "live-caption"
+    private static let bottomID = "transcript-bottom"
+}
 
-    @ViewBuilder
-    private var liveCaption: some View {
-        if let live = model.listener.live {
-            let speaker = model.seatLanguages.seat(for: live.language) ?? .near
-            let isOwn = speaker == seat
-            Text(isOwn ? live.text : prompts.listening)
-                .font(Theme.Typography.live)
+/// Shown in both halves while someone is speaking: neutral and centered, because which side the
+/// words belong to is only decided once the sentence ends.
+private struct HearingIndicator: View {
+    let label: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bouncing = false
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.xs) {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(Theme.Palette.muted)
+                        .frame(width: Theme.Size.hearingDot, height: Theme.Size.hearingDot)
+                        .offset(y: bouncing && !reduceMotion ? -Theme.Size.hearingDot / 2 : 0)
+                        .animation(Theme.Motion.dotBounce.delay(Double(index) * Theme.Motion.dotStagger), value: bouncing)
+                }
+            }
+            Text(label)
+                .font(Theme.Typography.status)
                 .foregroundStyle(Theme.Palette.muted)
-                .bubble(isOwn: isOwn, accent: Theme.accent(speaker))
-                .padding(isOwn ? .leading : .trailing, Theme.Spacing.xl * 2)
-                .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
-                .accessibilityLabel(isOwn ? "Hearing: \(live.text)" : prompts.listening)
         }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.Palette.card, in: Capsule())
+        .frame(maxWidth: .infinity)
+        .onAppear { bouncing = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
     }
 }
 

@@ -25,7 +25,7 @@ enum Theme {
         static let toolbarIcon: CGFloat = 18
         static let progressRing: CGFloat = 26
         static let ringLine: CGFloat = 3
-        static let bubbleMaxWidthFraction: CGFloat = 0.85
+        static let hearingDot: CGFloat = 6
     }
 
     enum Motion {
@@ -33,6 +33,8 @@ enum Theme {
         static let speaking: Animation = .easeInOut(duration: 0.45).repeatForever(autoreverses: true)
         static let settle: Animation = .spring(response: 0.35, dampingFraction: 0.85)
         static let glowScale: CGFloat = 1.18
+        static let dotBounce: Animation = .easeInOut(duration: 0.5).repeatForever(autoreverses: true)
+        static let dotStagger: Double = 0.15
     }
 
     enum Opacity {
@@ -63,7 +65,6 @@ enum Theme {
 
     enum Typography {
         static let transcript = Font.system(.title3, design: .rounded)
-        static let live = Font.system(.title3, design: .rounded).italic()
         static let chip = Font.system(.subheadline, design: .rounded).weight(.semibold)
         static let caption = Font.system(.caption, design: .rounded)
         static let title = Font.system(.headline, design: .rounded)

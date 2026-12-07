@@ -16,10 +16,6 @@ final class LanguageStream {
     let language: LanguageID
     let audioFormat: AVAudioFormat
     let input: AsyncStream<AnalyzerInput>.Continuation
-    /// Called with the current utterance's finalized + in-progress text as the person speaks.
-    var onLiveText: ((String) -> Void)?
-    /// Start of the utterance being spoken; live text only includes results from here on.
-    var utteranceStart: TimeInterval = 0
 
     private struct Piece {
         let start: TimeInterval
@@ -28,7 +24,6 @@ final class LanguageStream {
 
     private let analyzer: SpeechAnalyzer
     private var finals: [Piece] = []
-    private var volatile: Piece?
     private var finalizedThrough: TimeInterval = 0
     private var results: Task<Void, Never>?
 
@@ -50,7 +45,7 @@ final class LanguageStream {
     static func transcriber(for locale: Locale) -> SpeechTranscriber {
         SpeechTranscriber(
             locale: locale, transcriptionOptions: [],
-            reportingOptions: [.volatileResults], attributeOptions: [.transcriptionConfidence]
+            reportingOptions: [], attributeOptions: [.transcriptionConfidence]
         )
     }
 
@@ -91,6 +86,10 @@ final class LanguageStream {
             try? await Task.sleep(for: Self.resultArrivalPoll)
         }
         let pieces = finals.filter { $0.start >= start && $0.start < end }
+        Diagnostics.speech.info("""
+            \(self.language.rawValue) reading \(start, format: .fixed(precision: 2))s-\(end, format: .fixed(precision: 2))s: \
+            \(pieces.count) of \(self.finals.count) finals, finalized-through \(self.finalizedThrough, format: .fixed(precision: 2))s
+            """)
         finals.removeAll { $0.start < end }
         let text = pieces.reduce(into: AttributedString()) { $0 += $1.text }
         return Hypothesis(language: language, text: String(text.characters), confidence: Self.meanConfidence(of: text))
@@ -103,16 +102,16 @@ final class LanguageStream {
     }
 
     private func receive(_ result: SpeechTranscriber.Result) {
+        Diagnostics.speech.debug("""
+            \(self.language.rawValue) \(result.isFinal ? "final" : "partial") \
+            range \(result.range.start.seconds, format: .fixed(precision: 2))s+\(result.range.duration.seconds, format: .fixed(precision: 2))s \
+            finalized-through \(result.resultsFinalizationTime.seconds, format: .fixed(precision: 2))s \
+            chars \(result.text.characters.count)
+            """)
         finalizedThrough = max(finalizedThrough, result.resultsFinalizationTime.seconds)
-        let piece = Piece(start: result.range.start.seconds, text: result.text)
         if result.isFinal {
-            finals.append(piece)
-            volatile = nil
-        } else {
-            volatile = piece
+            finals.append(Piece(start: result.range.start.seconds, text: result.text))
         }
-        let current = finals.filter { $0.start >= utteranceStart }.map(\.text) + [volatile?.text].compactMap { $0 }
-        onLiveText?(String(current.reduce(into: AttributedString()) { $0 += $1 }.characters))
     }
 
     /// Character-weighted mean of the per-run confidence the recognizer attaches to its text.

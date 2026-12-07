@@ -5,18 +5,19 @@ import RelayCore
 import Synchronization
 
 /// Runs voice-activity detection on the audio thread and forwards only speech (plus a short pre-roll,
-/// so the first syllable isn't clipped) to every recognizer, stamped with its position in the mic stream.
+/// so the first syllable isn't clipped) to every recognizer, placed on its timeline by `RecognizerTimeline`.
 /// Silence never reaches the recognizers, so they sit idle between utterances.
 final class UtteranceRouter: Sendable {
     /// Where one recognizer receives audio, converted to the format it asked for.
     struct Sink: Sendable {
         let converter: BufferConverter
         let input: AsyncStream<AnalyzerInput>.Continuation
+        var timeline = RecognizerTimeline()
     }
 
     /// Times are seconds since listening began, on the same clock as the timestamps sent to recognizers.
     enum Event: Sendable {
-        case speechStarted(at: TimeInterval)
+        case speechStarted
         case speechEnded(start: TimeInterval, end: TimeInterval)
     }
 
@@ -27,6 +28,9 @@ final class UtteranceRouter: Sendable {
         /// Seconds of mic audio seen so far; the timestamp of the next buffer.
         var clock: TimeInterval = 0
         var utteranceStart: TimeInterval = 0
+        /// Loudest level since the last once-a-second diagnostics line.
+        var peakLevel = AudioMath.silenceDecibels
+        var nextMeterLog: TimeInterval = 1
     }
 
     static let prerollSeconds: TimeInterval = 0.5
@@ -48,6 +52,16 @@ final class UtteranceRouter: Sendable {
         let event: Event? = state.withLock { state in
             let time = state.clock
             state.clock += duration
+            state.peakLevel = max(state.peakLevel, level)
+            if state.clock >= state.nextMeterLog {
+                let (peak, floor, speaking) = (state.peakLevel, state.detector.noiseFloor, state.detector.isSpeaking)
+                Diagnostics.audio.debug("""
+                    level peak \(peak, format: .fixed(precision: 1)) dB, \
+                    floor \(floor, format: .fixed(precision: 1)) dB, speaking \(speaking)
+                    """)
+                state.peakLevel = AudioMath.silenceDecibels
+                state.nextMeterLog = state.clock + 1
+            }
             switch state.detector.process(level: level, duration: duration) {
             case .started:
                 // Audio between utterances is skipped, so resampler history from the last one doesn't apply.
@@ -56,9 +70,13 @@ final class UtteranceRouter: Sendable {
                 state.utteranceStart = preroll.first?.time ?? time
                 preroll.forEach { state.deliver($0.buffer, at: $0.time) }
                 state.deliver(buffer, at: time)
-                return .speechStarted(at: state.utteranceStart)
+                let start = state.utteranceStart
+                Diagnostics.audio.info("speech started at \(start, format: .fixed(precision: 2))s")
+                return .speechStarted
             case .ended:
                 state.deliver(buffer, at: time)
+                let end = state.clock
+                Diagnostics.audio.info("speech ended at \(end, format: .fixed(precision: 2))s")
                 return .speechEnded(start: state.utteranceStart, end: state.clock)
             case nil:
                 if state.detector.isSpeaking {
@@ -83,12 +101,16 @@ final class UtteranceRouter: Sendable {
 }
 
 private extension UtteranceRouter.State {
-    func deliver(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
-        let start = CMTime(seconds: time, preferredTimescale: LanguageStream.timescale)
-        for sink in sinks {
-            if let converted = sink.converter.convert(buffer) {
-                sink.input.yield(AnalyzerInput(buffer: converted, bufferStartTime: start))
+    mutating func deliver(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
+        for index in sinks.indices {
+            guard let converted = sinks[index].converter.convert(buffer), converted.format.sampleRate > 0 else {
+                Diagnostics.audio.error("buffer conversion failed (\(buffer.frameLength) frames)")
+                continue
             }
+            let duration = Double(converted.frameLength) / converted.format.sampleRate
+            let start = sinks[index].timeline.place(intendedStart: time, duration: duration)
+                .map { CMTime(seconds: $0, preferredTimescale: LanguageStream.timescale) }
+            sinks[index].input.yield(AnalyzerInput(buffer: converted, bufferStartTime: start))
         }
     }
 }

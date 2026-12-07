@@ -11,14 +11,7 @@ final class ListeningController {
         case off, starting, listening, hearing
     }
 
-    struct LiveCaption: Equatable {
-        let language: LanguageID
-        let text: String
-    }
-
     private(set) var state: State = .off
-    /// What's being said right now, in whichever language is currently winning.
-    private(set) var live: LiveCaption?
 
     @ObservationIgnored var onUtterance: ((Hypothesis) -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
@@ -27,7 +20,6 @@ final class ListeningController {
     @ObservationIgnored private var streams: [LanguageStream] = []
     @ObservationIgnored private var router: UtteranceRouter?
     @ObservationIgnored private var events: Task<Void, Never>?
-    @ObservationIgnored private var liveTexts: [LanguageID: String] = [:]
     /// Start and stop run one after another, so old recognizers are released before new ones open
     /// (iOS limits how many an app may hold).
     @ObservationIgnored private var lifecycle: Task<Void, Never>?
@@ -69,7 +61,6 @@ final class ListeningController {
     func stop() {
         run += 1
         state = .off
-        live = nil
         let previous = lifecycle
         lifecycle = Task {
             await previous?.value
@@ -92,9 +83,6 @@ final class ListeningController {
         let router = UtteranceRouter(sinks: sinks)
         streams = opened
         self.router = router
-        for stream in opened {
-            stream.onLiveText = { [weak self] text in self?.liveTextChanged(stream.language, text) }
-        }
         events = Task { [weak self] in
             for await event in router.events {
                 self?.handle(event)
@@ -109,7 +97,6 @@ final class ListeningController {
         router = nil
         events?.cancel()
         events = nil
-        liveTexts.removeAll()
         let closing = streams
         streams = []
         for stream in closing {
@@ -119,13 +106,10 @@ final class ListeningController {
 
     private func handle(_ event: UtteranceRouter.Event) {
         switch event {
-        case .speechStarted(let start):
+        case .speechStarted:
             state = .hearing
-            liveTexts.removeAll()
-            streams.forEach { $0.utteranceStart = start }
         case .speechEnded(let start, let end):
             state = .listening
-            live = nil
             resolve(from: start, through: end)
         }
     }
@@ -146,17 +130,16 @@ final class ListeningController {
                 return collected
             }
             await previous?.value
-            guard run == self.run, let winner = LanguageResolver.resolve(hypotheses) else { return }
+            for hypothesis in hypotheses {
+                Diagnostics.speech.info("""
+                    candidate \(hypothesis.language.rawValue): chars \(hypothesis.text.count), \
+                    confidence \(hypothesis.confidence ?? -1, format: .fixed(precision: 2))
+                    """)
+            }
+            let winner = LanguageResolver.resolve(hypotheses)
+            Diagnostics.speech.info("resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)")")
+            guard run == self.run, let winner else { return }
             onUtterance?(winner)
         }
-    }
-
-    private func liveTextChanged(_ language: LanguageID, _ text: String) {
-        guard state == .hearing else { return }
-        liveTexts[language] = text
-        let readings = liveTexts.map { Hypothesis(language: $0.key, text: $0.value, confidence: nil) }
-        var noFloor = LanguageResolver.Weights()
-        noFloor.minimumScore = 0
-        live = LanguageResolver.resolve(readings, weights: noFloor).map { LiveCaption(language: $0.language, text: $0.text) }
     }
 }
