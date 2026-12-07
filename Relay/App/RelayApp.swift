@@ -15,6 +15,10 @@ struct RelayApp: App {
                 .task {
                     await model.launch()
                     showingSetup = !model.readiness.report.isReadyOffline
+                    #if DEBUG
+                    // Simulator screenshots: setup can never finish there, so its sheet would hide the conversation.
+                    if ProcessInfo.processInfo.arguments.contains("-skipSetupSheet") { showingSetup = false }
+                    #endif
                 }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
