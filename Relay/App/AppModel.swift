@@ -157,8 +157,7 @@ final class AppModel {
 
     func heard(_ heard: ListeningController.Heard) {
         let hypothesis = heard.hypothesis
-        // Names are for telling phones' owners apart: only messages said while linked carry one.
-        let speakerName = link.isLinked && !settings.name.isEmpty ? settings.name : nil
+        let speakerName = settings.speakerName(linked: link.isLinked)
         let shared = SharedUtterance(
             id: UUID(), phone: link.phone.displayName, speakerName: speakerName,
             language: hypothesis.language, text: hypothesis.text, start: heard.start, end: heard.end, level: heard.level
@@ -308,16 +307,13 @@ final class AppModel {
                     translationsInFlight.remove(job.key)
                 }
                 do {
-                    let result: TranslationResult
-                    do {
-                        result = try await translator.translate(job)
-                    } catch {
-                        // Usually iOS's translation service restarting (after an install, say): its sessions
-                        // die with it, so retry once on fresh ones.
+                    // A failure is usually iOS's translation service restarting (after an install, say): its
+                    // sessions die with it, so retry once on fresh ones.
+                    let result = try await Retry.once(after: Self.translationRetryPause, prepare: {
                         Diagnostics.translation.info("\(pair, privacy: .public) failed once; retrying")
-                        try await Task.sleep(for: Self.translationRetryPause)
                         translator.reset()
-                        result = try await translator.translate(job)
+                    }) {
+                        try await translator.translate(job)
                     }
                     Diagnostics.translation.info("\(pair, privacy: .public) done in \(Diagnostics.milliseconds(since: began)) ms")
                     failedTranslations.remove(job.key)

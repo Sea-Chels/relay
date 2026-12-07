@@ -33,7 +33,7 @@ final class PeerLink: NSObject {
     /// Everyone else in the conversation, by phone, in the order they arrived.
     private(set) var people: [Participant] = []
     /// Host only: people asking to join, until its owner allows or declines them.
-    private(set) var requests: [Participant] = []
+    var requests: [Participant] { guests.requests }
 
     typealias Peer = MCPeerID
 
@@ -69,16 +69,13 @@ final class PeerLink: NSObject {
     @ObservationIgnored private var inviting: Set<String> = []
     /// Peers connected right now, by link ID, whether or not they've been let in.
     private var connected: [String: MCPeerID] = [:]
-    /// Peers in the conversation, by link ID: a guest's host, or the guests a host's owner allowed.
-    /// Only these are sent anything or heard from, besides a join request.
-    private var admitted: Set<String> = []
-    /// Host only: connected peers its owner declined; everything they send is dropped.
-    @ObservationIgnored private var refused: Set<String> = []
+    /// Who's in: a guest's host, or the guests a host's owner allowed, plus a host's pending requests.
+    private var guests = GuestList()
 
     var isLinked: Bool {
         switch role {
         case .guest: true
-        case .hosting: !admitted.isEmpty
+        case .hosting: !guests.admitted.isEmpty
         case .alone, .joining, .waiting: false
         }
     }
@@ -113,12 +110,8 @@ final class PeerLink: NSObject {
 
     /// Host only: lets someone who asked into the conversation.
     func allow(_ phone: String) {
-        guard case .hosting = role, let index = requests.firstIndex(where: { $0.phone == phone }),
-              let peer = connected[phone]
-        else { return }
-        let person = requests.remove(at: index)
-        admitted.insert(phone)
-        Diagnostics.link.info("let a guest in, \(self.admitted.count) in")
+        guard case .hosting = role, let peer = connected[phone], let person = guests.allow(phone) else { return }
+        Diagnostics.link.info("let a guest in, \(self.guests.admitted.count) in")
         // The app sends the newcomer the conversation and everyone already in it first, then everyone
         // else learns about the newcomer.
         onPeerConnected?(peer)
@@ -128,9 +121,7 @@ final class PeerLink: NSObject {
 
     /// Host only: keeps someone who asked out. They're told, and anything more from them is dropped.
     func decline(_ phone: String) {
-        guard let index = requests.firstIndex(where: { $0.phone == phone }) else { return }
-        requests.remove(at: index)
-        refused.insert(phone)
+        guard guests.decline(phone) else { return }
         if let peer = connected[phone] { send(.declined, to: [peer]) }
         Diagnostics.link.info("declined a guest")
     }
@@ -164,11 +155,9 @@ final class PeerLink: NSObject {
         session?.disconnect()
         session = nil
         connected = [:]
-        admitted = []
-        refused = []
+        guests = GuestList()
         inviting = []
         people = []
-        requests = []
         role = .alone
     }
 
@@ -185,7 +174,7 @@ final class PeerLink: NSObject {
     }
 
     private var admittedPeers: [MCPeerID] {
-        connected.filter { admitted.contains($0.key) }.map(\.value)
+        connected.filter { guests.isAdmitted($0.key) }.map(\.value)
     }
 
     private func upsert(_ person: Participant) {
@@ -212,7 +201,7 @@ final class PeerLink: NSObject {
             joinDeadline?.cancel()
             browser?.stopBrowsingForPeers()
             browser = nil
-            admitted.insert(peer.displayName)
+            guests.trustHost(peer.displayName)
             role = .waiting
             Diagnostics.link.info("connected, waiting to be let in")
             onPeerConnected?(peer)
@@ -239,10 +228,8 @@ final class PeerLink: NSObject {
             leave()
             onDisconnected?()
         case .hosting:
-            requests.removeAll { $0.phone == peer.displayName }
-            refused.remove(peer.displayName)
-            guard admitted.remove(peer.displayName) != nil else { return }
-            Diagnostics.link.info("guest disconnected, \(self.admitted.count) in")
+            guard guests.disconnected(peer.displayName) else { return }
+            Diagnostics.link.info("guest disconnected, \(self.guests.admitted.count) in")
             people.removeAll { $0.phone == peer.displayName }
             send(.left(phone: peer.displayName))
             onGuestLeft?()
@@ -257,8 +244,10 @@ final class PeerLink: NSObject {
             return
         }
         Diagnostics.link.info("received \(raw.kind, privacy: .public)")
-        guard admitted.contains(peer.displayName) else {
-            asked(raw, from: peer)
+        guard guests.isAdmitted(peer.displayName) else {
+            if case .hosting = role, let person = guests.asked(raw, from: peer.displayName) {
+                onJoinRequest?(person)
+            }
             return
         }
         let isHost = if case .hosting = role { true } else { false }
@@ -289,20 +278,6 @@ final class PeerLink: NSObject {
             break
         }
         onMessage?(message)
-    }
-
-    /// A host hears only one thing from a phone it hasn't let in: its introduction, which becomes a request.
-    private func asked(_ message: PeerMessage, from peer: MCPeerID) {
-        guard case .hosting = role, !refused.contains(peer.displayName), case .hello(let introduced) = message
-        else { return }
-        // The link ID comes from the connection, not the message, so a phone can't pose as another.
-        let person = Participant(phone: peer.displayName, name: introduced.name, language: introduced.language)
-        if let index = requests.firstIndex(where: { $0.phone == person.phone }) {
-            requests[index] = person
-        } else {
-            requests.append(person)
-            onJoinRequest?(person)
-        }
     }
 
     private func found(_ peer: MCPeerID) {

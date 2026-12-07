@@ -77,6 +77,12 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
     public init() {}
 
+    /// The name to put on a message this phone heard. Names tell phones' owners apart, so only messages
+    /// said while linked to another phone carry one.
+    public func speakerName(linked: Bool) -> String? {
+        linked && !name.isEmpty ? name : nil
+    }
+
     /// Trims, collapses runs of whitespace (a pasted newline would break a one-line tag) and caps the length.
     public static func cleanName(_ raw: String) -> String {
         let words = raw.split(whereSeparator: \.isWhitespace)
