@@ -74,6 +74,30 @@ private func voice(seconds: Double, sampleRate: Double = 16_000, pitch: (Double)
         #expect(abs(rise) < 1)
     }
 
+    private func frames(_ pitches: [Double?]) -> [Intonation.Frame] {
+        pitches.enumerated().map { Intonation.Frame(time: Double($0.offset) * 0.02, decibels: -20, hz: $0.element) }
+    }
+
+    /// From the device: a flat statement whose last frames were misread an octave high (breath, creak).
+    @Test func octaveErrorsAtTheEndAreNotARise() throws {
+        let pitches: [Double?] = Array(repeating: 230, count: 40) + [460, 455, nil, 470, 230, 228, 465, 462, 230, 232, 726, 230]
+        let rise = try #require(Intonation.measure(frames(pitches))?.semitones)
+        #expect(rise < QuestionMark.risingSemitones)
+    }
+
+    /// From the device: 233 → 109 Hz, a misread an octave low, not a real fall of 13 semitones.
+    @Test func octaveLowErrorsFoldBack() throws {
+        let pitches: [Double?] = Array(repeating: 233, count: 40) + Array(repeating: 112, count: 12)
+        let rise = try #require(Intonation.measure(frames(pitches))?.semitones)
+        #expect(abs(rise) < 1)
+    }
+
+    @Test func genuineRiseSurvivesCleanup() throws {
+        let ending = (0..<12).map { Double?(220 * pow(2, Double($0) / 12 * 7 / 12)) }
+        let rise = try #require(Intonation.measure(frames(Array(repeating: 220, count: 40) + ending))?.semitones)
+        #expect(rise > QuestionMark.risingSemitones)
+    }
+
     @Test func tooLittleVoiceToJudge() {
         #expect(Intonation.finalRise(of: voice(seconds: 0.1) { _ in 150 }, sampleRate: 16_000) == nil)
         #expect(Intonation.finalRise(of: [], sampleRate: 16_000) == nil)

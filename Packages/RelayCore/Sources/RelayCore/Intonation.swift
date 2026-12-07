@@ -7,7 +7,7 @@ public enum PitchTracker {
     public static let range: ClosedRange<Double> = 70...700
     /// Below this normalized correlation a frame is noise or a consonant, not a voiced vowel. Real voices
     /// with a moving pitch rarely reach the 0.9+ of a steady tone.
-    static let voicing = 0.45
+    static let voicing = 0.55
 
     /// The fundamental frequency of one frame in Hz, or nil when it isn't clearly voiced.
     public static func frequency(of frame: ArraySlice<Float>, sampleRate: Double) -> Double? {
@@ -93,7 +93,8 @@ public enum Intonation {
     public static func measure(_ frames: [Frame], settings: Settings = Settings()) -> Measurement? {
         guard let loudest = frames.map(\.decibels).max() else { return nil }
         let needed = Int((settings.endingSeconds + settings.bodySeconds) / settings.hopSeconds)
-        let pitches = frames.filter { $0.decibels >= loudest + settings.quietDecibels }.compactMap(\.hz).suffix(needed)
+        let voiced = frames.filter { $0.decibels >= loudest + settings.quietDecibels }.compactMap(\.hz).suffix(needed)
+        let pitches = smoothed(foldingOctaveErrors(Array(voiced)))
         let endingCount = Int(settings.endingSeconds / settings.hopSeconds)
         guard pitches.count >= endingCount + settings.minimumFrames else { return nil }
         let ending = percentile(0.8, of: pitches.suffix(endingCount))
@@ -119,6 +120,30 @@ public enum Intonation {
         }
     }
 
+    /// Pitch trackers often lock onto half or double the true pitch on breathy or creaky frames. A real
+    /// voice never jumps an octave between syllables, so anything that far from the speaker's typical
+    /// pitch is folded back by octaves.
+    static func foldingOctaveErrors(_ pitches: [Double]) -> [Double] {
+        let typical = percentile(0.5, of: pitches)
+        guard typical > 0 else { return pitches }
+        return pitches.map { pitch in
+            var folded = pitch
+            while folded > typical * octaveFoldRatio { folded /= 2 }
+            while folded < typical / octaveFoldRatio { folded *= 2 }
+            return folded
+        }
+    }
+
+    /// Beyond this ratio from the typical pitch (about 10 semitones) a reading is an octave error, not intonation.
+    static let octaveFoldRatio = 1.8
+
+    /// Running median over 5 frames: removes single-frame spikes but keeps a rise that lasts a syllable.
+    static func smoothed(_ pitches: [Double]) -> [Double] {
+        pitches.indices.map { index in
+            percentile(0.5, of: pitches[max(0, index - 2)...min(pitches.count - 1, index + 2)])
+        }
+    }
+
     private static func halved(_ samples: [Float]) -> [Float] {
         stride(from: 0, to: samples.count - 1, by: 2).map { (samples[$0] + samples[$0 + 1]) / 2 }
     }
@@ -133,7 +158,7 @@ public enum Intonation {
 /// Puts back the question mark a recognizer leaves off when only the voice or the ending says "question".
 public enum QuestionMark {
     /// A rise this large at the end reads as a question. A falling or flat statement is near 0 or below.
-    public static let risingSemitones = 3.0
+    public static let risingSemitones = 4.0
 
     public static func punctuate(_ text: String, language: LanguageID, finalRise: Double?) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
