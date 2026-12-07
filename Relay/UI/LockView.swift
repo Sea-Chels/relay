@@ -55,8 +55,9 @@ struct LockView: View {
 
     private func submit(_ entered: String) {
         Task {
-            guard let answer = await model.lock.unlock(with: entered) else { return }
+            let answer = await model.lock.unlock(with: entered)
             code = ""
+            guard let answer else { return }
             switch answer {
             case .unlocked:
                 message = nil
@@ -66,6 +67,8 @@ struct LockView: View {
                 waitUntil = model.lock.waitEnd
             case .mustWait(let until):
                 waitUntil = until
+            case .unreadable:
+                message = "Couldn't check the PIN just now. Try again in a moment."
             }
             if let message { Announcer.say(message) }
         }

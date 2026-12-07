@@ -12,6 +12,8 @@ final class AppLock {
         case unlocked
         case wrong(remaining: Int?)
         case mustWait(until: Date)
+        /// The Keychain can't be read yet, so the PIN can't be checked.
+        case unreadable
     }
 
     private(set) var isLocked: Bool
@@ -53,7 +55,8 @@ final class AppLock {
     /// Nil while a previous guess is still being checked.
     func unlock(with code: String) async -> Answer? {
         reloadIfNeeded()
-        guard loaded, !checking else { return nil }
+        guard loaded else { return .unreadable }
+        guard !checking else { return nil }
         checking = true
         defer { checking = false }
         let now = PinLock.Instant.current
