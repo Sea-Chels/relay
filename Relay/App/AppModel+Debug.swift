@@ -1,6 +1,7 @@
 #if DEBUG
 import AVFoundation
 import Foundation
+import FoundationModels
 import RelayCore
 
 extension AppModel {
@@ -87,6 +88,9 @@ extension AppModel {
         }
         if let level = value(after: "-debugKoreanLevel").flatMap(HonorificLevel.init(rawValue:)) {
             setKoreanLevel(level)
+            Diagnostics.translation.info("""
+                debug korean: polishing \(self.canPolishKorean), model \(String(describing: SystemLanguageModel.default.availability), privacy: .public)
+                """)
         }
         if let text = value(after: "-debugSay") {
             let end = Date.now
