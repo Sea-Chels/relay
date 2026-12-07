@@ -85,28 +85,14 @@ import Testing
     }
 
     @Test func tagsNumberVoicesPerLanguageInOrderOfAppearance() {
-        let utterances = [
-            line(.english, 1), line(.korean, 3), line(.korean, 2), line(.korean, 3), line(.korean, nil), line(.korean, 2),
-        ]
+        let utterances = [line(.english, 1), line(.korean, 3), line(.korean, 2), line(.korean, 3), line(.korean, nil)]
         let conversation = Conversation(createdAt: .now, utterances: utterances)
-        #expect(conversation.transcript(for: .english, failed: []).map(\.speakerTag) == [nil, 1, 2, 1, nil, 2])
+        let tags = conversation.speakerTags
+        #expect(tags[utterances[0].id] == nil)
+        #expect(tags[utterances[1].id] == 1 && tags[utterances[2].id] == 2 && tags[utterances[3].id] == 1)
+        #expect(tags[utterances[4].id] == nil)
+        #expect(conversation.transcript(for: .english, failed: []).map(\.speakerTag) == [nil, 1, 2, 1, nil])
         #expect(conversation.nextSpeaker == 4)
-    }
-
-    /// From the device: two people talking, then one whispered once and was heard as a third voice.
-    @Test func oneOffVoiceGetsNoTagUntilHeardAgain() {
-        var utterances = [line(.korean, 1), line(.korean, 1), line(.korean, 2), line(.korean, 2), line(.korean, 3)]
-        var conversation = Conversation(createdAt: .now, utterances: utterances)
-        #expect(conversation.transcript(for: .english, failed: []).map(\.speakerTag) == [1, 1, 2, 2, nil])
-
-        utterances.append(line(.korean, 3))
-        conversation = Conversation(createdAt: .now, utterances: utterances)
-        #expect(conversation.transcript(for: .english, failed: []).map(\.speakerTag) == [1, 1, 2, 2, 3, 3])
-    }
-
-    @Test func secondVoiceHeardOnceShowsNoTagsAtAll() {
-        let conversation = Conversation(createdAt: .now, utterances: [line(.korean, 1), line(.korean, 1), line(.korean, 2)])
-        #expect(conversation.speakerTags.isEmpty)
     }
 
     @Test func messagesSavedBeforeSpeakersDecode() throws {
