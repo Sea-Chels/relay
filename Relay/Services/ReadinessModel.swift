@@ -21,6 +21,8 @@ final class ReadinessModel {
     @ObservationIgnored private var inProgress: Set<Requirement> = []
     @ObservationIgnored private var translationQueue: [Requirement] = []
     @ObservationIgnored private var promptedTranslation: Requirement?
+    /// Counts refreshes started, so one that finishes after a newer one began is thrown away.
+    @ObservationIgnored private var refreshes = 0
 
     private static let progressPollInterval: Duration = .milliseconds(500)
     private static let translationPollInterval: Duration = .seconds(2)
@@ -29,12 +31,24 @@ final class ReadinessModel {
     /// was back within about five seconds of an install in testing.
     private static let translationRechecks: [Duration] = [.seconds(1), .seconds(2), .seconds(4)]
 
+    /// Checks run side by side: a pack that reads as missing takes seconds of rechecks to believe.
     func refresh(for languages: [LanguageID]) async {
+        refreshes += 1
+        let generation = refreshes
         self.languages = languages
-        var next = ReadinessReport(requirements: Requirement.all(for: languages))
-        for requirement in next.requirements {
-            let status = inProgress.contains(requirement) ? report.status(of: requirement) : await Self.check(requirement)
-            next.set(status, for: requirement)
+        let requirements = Requirement.all(for: languages)
+        let checked = await withTaskGroup(of: (Requirement, RequirementStatus).self) { group in
+            for requirement in requirements where !inProgress.contains(requirement) {
+                group.addTask { (requirement, await Self.check(requirement)) }
+            }
+            var checked: [Requirement: RequirementStatus] = [:]
+            for await (requirement, status) in group { checked[requirement] = status }
+            return checked
+        }
+        guard generation == refreshes else { return }
+        var next = ReadinessReport(requirements: requirements)
+        for requirement in requirements {
+            next.set(checked[requirement] ?? report.status(of: requirement), for: requirement)
         }
         report = next
     }

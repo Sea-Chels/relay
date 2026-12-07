@@ -25,6 +25,8 @@ final class AppModel {
     @ObservationIgnored private var translationsInFlight: Set<TranslationKey> = []
     @ObservationIgnored private var pendingSave: Conversation?
     @ObservationIgnored private var saveLoop: Task<Void, Never>?
+    /// The latest language change's follow-up; a newer change cancels it.
+    @ObservationIgnored private var languageChange: Task<Void, Never>?
     /// Timing and loudness of recent messages from every phone, for `CrossTalk`. In memory only.
     @ObservationIgnored private var heardRecords: [CrossTalk.Heard] = []
 
@@ -89,8 +91,10 @@ final class AppModel {
         seatLanguages[seat] = language
         Preferences.save(seatLanguages, .seatLanguages)
         if seat == .near { link.send(.hello(me)) }
-        Task {
+        languageChange?.cancel()
+        languageChange = Task {
             await readiness.refresh(for: seatLanguages.all)
+            guard !Task.isCancelled else { return }
             if canListen {
                 listener.restart(languages: activeLanguages)
             } else {
