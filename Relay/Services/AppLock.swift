@@ -53,7 +53,9 @@ final class AppLock {
         guard loaded, !checking else { return nil }
         checking = true
         defer { checking = false }
-        let (next, outcome) = await Self.attempt(state, code: code, at: .now)
+        let now = Date.now
+        save(state.charged(at: now))
+        let (next, outcome) = await Self.attempt(state, code: code, at: now)
         state = next
         save()
         switch outcome {
@@ -104,11 +106,15 @@ final class AppLock {
     }
 
     private func save() {
+        save(state)
+    }
+
+    private func save(_ lock: PinLock) {
         do {
-            if state == PinLock() {
+            if lock == PinLock() {
                 try Self.item.delete()
             } else {
-                try Self.item.write(JSONEncoder().encode(state))
+                try Self.item.write(JSONEncoder().encode(lock))
             }
         } catch {
             Diagnostics.storage.error("couldn't save the app lock: \(error.localizedDescription)")

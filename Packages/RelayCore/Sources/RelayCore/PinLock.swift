@@ -80,6 +80,19 @@ public struct PinLock: Codable, Equatable, Sendable {
         pin.map { Self.matches(code, $0) } ?? false
     }
 
+    /// The lock as it should be stored while a guess made at `now` is checked: already charged as wrong,
+    /// wait included, so quitting the app mid-check can't skip counting it. Storing `attempt`'s result
+    /// afterward refunds it when the guess was right.
+    public func charged(at now: Date) -> PinLock {
+        guard pin != nil else { return self }
+        if let waitUntil, now < waitUntil { return self }
+        var charged = self
+        charged.failures += 1
+        let delay = Self.delay(afterFailures: charged.failures)
+        charged.waitUntil = delay > 0 ? now.addingTimeInterval(delay) : nil
+        return charged
+    }
+
     public mutating func attempt(_ code: String, at now: Date) -> Outcome {
         guard let pin else { return .unlocked }
         if let waitUntil, now < waitUntil { return .mustWait(until: waitUntil) }

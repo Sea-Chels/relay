@@ -112,6 +112,29 @@ import Testing
         #expect(lock.eraseCode == nil)
     }
 
+    @Test func aGuessIsChargedBeforeItIsChecked() {
+        var lock = lock()
+        var stored = lock
+        for _ in 0..<5 {
+            // The app quits after saving the charged copy but before the check finishes.
+            stored = stored.charged(at: start)
+        }
+        #expect(stored.failures == 5)
+        let afterQuitting = guesses(&stored, [("123456", start.addingTimeInterval(1))])
+        #expect(afterQuitting == [.mustWait(until: start.addingTimeInterval(30))])
+        // A guess that finishes stores its real outcome, refunding the charge when it was right.
+        _ = lock.charged(at: start)
+        let finished = guesses(&lock, [("123456", start)])
+        #expect(finished == [.unlocked] && lock.failures == 0)
+    }
+
+    @Test func chargingWhileWaitingOrWithoutAPinChangesNothing() {
+        var waiting = lock()
+        _ = guesses(&waiting, Array(repeating: ("000000", start), count: 5))
+        #expect(waiting.charged(at: start.addingTimeInterval(1)) == waiting)
+        #expect(PinLock().charged(at: start) == PinLock())
+    }
+
     @Test func checkingThePinForSettingsChangesNothing() {
         let lock = lock(erasing: true)
         #expect(lock.isPin("123456"))
