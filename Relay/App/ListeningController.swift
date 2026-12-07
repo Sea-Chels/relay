@@ -40,6 +40,7 @@ final class ListeningController {
         let previous = lifecycle
         lifecycle = Task {
             await previous?.value
+            let began = ContinuousClock.now
             var opened: [LanguageStream] = []
             do {
                 for language in unique {
@@ -51,6 +52,7 @@ final class ListeningController {
                 }
                 try begin(with: opened)
                 state = .listening
+                Diagnostics.speech.info("listening \(Diagnostics.milliseconds(since: began)) ms after start")
             } catch {
                 for stream in opened { await stream.stop() }
                 guard run == self.run else { return }
@@ -81,8 +83,11 @@ final class ListeningController {
     private func loadDetectorIfInstalled() {
         guard detectorLoad == nil, SpokenLanguageDetector.isInstalled() else { return }
         detectorLoad = Task {
+            let began = ContinuousClock.now
             do {
-                return try await SpokenLanguageDetector.load()
+                let detector = try await SpokenLanguageDetector.load()
+                Diagnostics.speech.info("spoken-language model loaded in \(Diagnostics.milliseconds(since: began)) ms")
+                return detector
             } catch {
                 Diagnostics.speech.error("spoken-language model failed to load: \(error.localizedDescription)")
                 return nil
@@ -199,7 +204,7 @@ final class ListeningController {
                 """)
             Diagnostics.speech.info("""
                 resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
-                \(Self.milliseconds(since: began)) ms after speech ended
+                \(Diagnostics.milliseconds(since: began)) ms after speech ended
                 """)
             guard run == self.run, let winner else { return }
             onUtterance?(winner)
@@ -254,10 +259,5 @@ final class ListeningController {
             log-prob \(reading.averageLogProbability, format: .fixed(precision: 2))
             """)
         return text.map { Hypothesis(language: language, text: $0, confidence: nil) }
-    }
-
-    private static func milliseconds(since start: ContinuousClock.Instant) -> Int64 {
-        let elapsed = (ContinuousClock.now - start).components
-        return elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
     }
 }

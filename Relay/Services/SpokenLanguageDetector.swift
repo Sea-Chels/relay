@@ -30,6 +30,9 @@ actor SpokenLanguageDetector {
     }
 
     /// Downloads the model, then loads it once so the tokenizer is fetched too; later loads need no network.
+    // @concurrent: loading compiles Core ML models for the Neural Engine, seconds of work that must not
+    // run on the caller's actor (the main actor, under approachable concurrency).
+    @concurrent
     static func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         let storage = try storageDirectory()
         let folder = try await WhisperKit.download(variant: variant, downloadBase: storage) { progress($0.fractionCompleted) }
@@ -37,6 +40,7 @@ actor SpokenLanguageDetector {
         try Data(relativePath(of: folder, in: storage).utf8).write(to: marker(in: storage), options: .atomic)
     }
 
+    @concurrent
     static func load() async throws -> SpokenLanguageDetector {
         let storage = try storageDirectory()
         let whisper = try await WhisperKit(configuration(modelFolder: try installedModelFolder(), storage: storage))
