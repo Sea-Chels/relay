@@ -27,9 +27,9 @@ final class LanguageStream {
     private var finalizedThrough: TimeInterval = 0
     private var results: Task<Void, Never>?
 
-    /// After `finalize(through:)` returns, results may still be in flight on the stream; wait this long at most.
-    /// On device, results land within a few milliseconds of `finalize` returning; this only covers a slow hand-off.
-    private static let resultArrivalTimeout: Duration = .milliseconds(150)
+    /// After `finalize(through:)` returns, results may still be in flight on the stream. The wait ends as soon
+    /// as the recognizer reports it has finalized through the utterance's end; this is only a safety net.
+    private static let resultArrivalTimeout: Duration = .seconds(2)
     private static let resultArrivalPoll: Duration = .milliseconds(10)
     nonisolated static let timescale: CMTimeScale = 48_000
 
@@ -86,10 +86,15 @@ final class LanguageStream {
         while finalizedThrough < end, ContinuousClock.now < deadline {
             try? await Task.sleep(for: Self.resultArrivalPoll)
         }
-        let pieces = finals.filter { $0.start >= start && $0.start < end }
+        // Every unread piece up to `end` belongs here, including one that began before `start`: that only
+        // happens when it arrived after the previous reading gave up waiting, and dropping it would lose words.
+        let pieces = finals.filter { $0.start < end }
+        let late = pieces.filter { $0.start < start }.count
+        let timedOut = finalizedThrough < end
         Diagnostics.speech.info("""
             \(self.language.rawValue) reading \(start, format: .fixed(precision: 2))s-\(end, format: .fixed(precision: 2))s: \
-            \(pieces.count) of \(self.finals.count) finals, finalized-through \(self.finalizedThrough, format: .fixed(precision: 2))s
+            \(pieces.count) pieces (\(late) late), finalized-through \(self.finalizedThrough, format: .fixed(precision: 2))s\
+            \(timedOut ? " — TIMED OUT" : "")
             """)
         finals.removeAll { $0.start < end }
         let text = pieces.reduce(into: AttributedString()) { $0 += $1.text }
