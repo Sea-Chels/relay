@@ -79,7 +79,7 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
 
     /// Every language heard, in order of first appearance.
     public var spokenLanguages: [LanguageID] {
-        utterances.reduce(into: []) { if !$0.contains($1.sourceLanguage) { $0.append($1.sourceLanguage) } }
+        utterances.map(\.sourceLanguage).removingDuplicates()
     }
 
     /// Names are shown only once two or more people have named messages; on a phone used alone, its

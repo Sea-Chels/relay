@@ -51,7 +51,7 @@ final class ListeningController {
         state = .starting
         run += 1
         let run = run
-        let unique = languages.reduce(into: [LanguageID]()) { if !$0.contains($1) { $0.append($1) } }
+        let unique = languages.removingDuplicates()
         self.languages = unique
         prepareDetector()
         let previous = lifecycle

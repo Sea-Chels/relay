@@ -123,7 +123,7 @@ private struct MicOrb: View {
     }
 
     private var unique: [LanguageID] {
-        languages.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        languages.removingDuplicates()
     }
 
     var body: some View {

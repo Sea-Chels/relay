@@ -145,7 +145,7 @@ final class AppModel {
     /// only into it; alone, it does both seats.
     var activeLanguages: [LanguageID] {
         let languages = link.isLinked ? [seatLanguages.near] : seatLanguages.all
-        return languages.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        return languages.removingDuplicates()
     }
 
     private func relisten() {
