@@ -6,6 +6,8 @@ import SwiftUI
 /// "translating" or "couldn't translate" in that language until it lands.
 struct MessageCard: View {
     let utterance: Utterance
+    /// Shown above the message when the conversation shows names (see `Conversation.showsSpeakerNames`).
+    var speakerName: String?
     var awaiting: [LanguageID] = []
     var failed: Set<LanguageID> = []
 
@@ -21,6 +23,9 @@ struct MessageCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            if let speakerName {
+                SpeakerName(name: speakerName, seat: utterance.seat)
+            }
             labelled(utterance.sourceLanguage, time: utterance.spokenAt)
             Text(utterance.sourceText)
                 .font(Theme.Typography.transcript)
@@ -61,5 +66,18 @@ struct MessageCard: View {
         }
         .font(Theme.Typography.caption)
         .foregroundStyle(Theme.Palette.muted)
+    }
+}
+
+/// Who said a message, in their seat's accent.
+struct SpeakerName: View {
+    let name: String
+    let seat: Seat
+
+    var body: some View {
+        Text(name)
+            .font(Theme.Typography.speaker)
+            .foregroundStyle(Theme.accent(seat))
+            .accessibilityLabel("From \(name)")
     }
 }

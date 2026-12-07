@@ -185,6 +185,9 @@ private struct LineBubble: View {
 
     var body: some View {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: Theme.Spacing.xs) {
+            if let name = line.speakerName {
+                SpeakerName(name: name, seat: line.seat)
+            }
             Text(line.text)
                 .font(Theme.Typography.transcript)
                 .foregroundStyle(Theme.Palette.ink)

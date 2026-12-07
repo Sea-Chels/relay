@@ -9,6 +9,7 @@ struct SetupView: View {
     let onClose: () -> Void
     @Environment(AppModel.self) private var model
     @State private var confirmingErase = false
+    @State private var nameDraft = ""
 
     private var readiness: ReadinessModel { model.readiness }
     private var report: ReadinessReport { readiness.report }
@@ -30,6 +31,7 @@ struct SetupView: View {
                     Text("Downloads need an internet connection once and keep going if you close this screen. After that, listening, translating, and saved conversations all stay on this phone.")
                         .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Palette.muted)
+                    nameCard
                     layoutCard
                     historyCard
                     Button("Erase all saved conversations", role: .destructive) { confirmingErase = true }
@@ -53,7 +55,24 @@ struct SetupView: View {
                 Text("The encryption key is deleted too, so this can't be undone.")
             }
             .translationPrompts(from: readiness, active: true)
+            .onAppear { nameDraft = model.settings.name }
+            .onDisappear { model.setName(nameDraft) }
         }
+    }
+
+    private var nameCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("Your name").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
+            TextField("Name", text: $nameDraft)
+                .textContentType(.givenName)
+                .submitLabel(.done)
+                .onSubmit { model.setName(nameDraft) }
+                .padding(Theme.Spacing.m)
+                .background(Theme.Palette.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.field))
+            Text("Goes on your messages when phones share a conversation.")
+                .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
+        }
+        .card()
     }
 
     private var statusCard: some View {

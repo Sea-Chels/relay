@@ -16,6 +16,8 @@ enum Theme {
         static let bubble: CGFloat = 22
         static let card: CGFloat = 20
         static let chip: CGFloat = 999
+        /// Inputs and framed content inside a card: the card's radius less its padding, so the curves nest.
+        static let field: CGFloat = card - Spacing.l + Spacing.s
     }
 
     enum Size {
@@ -26,6 +28,8 @@ enum Theme {
         static let progressRing: CGFloat = 26
         static let ringLine: CGFloat = 3
         static let hearingDot: CGFloat = 6
+        static let joinCode: CGFloat = 200
+        static let scanner: CGFloat = 260
     }
 
     enum Motion {
@@ -57,6 +61,8 @@ enum Theme {
         static let success = dynamic(light: 0x2E9E6A, dark: 0x5BD69B)
         static let warning = dynamic(light: 0xD98A1C, dark: 0xF4B550)
         static let danger = dynamic(light: 0xC8423A, dark: 0xFF7A70)
+        /// Behind a QR code in both themes: scanners need dark modules on light.
+        static let scanLight = Color.white
 
         private static func dynamic(light: UInt32, dark: UInt32) -> Color {
             Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
@@ -69,6 +75,8 @@ enum Theme {
         static let caption = Font.system(.caption, design: .rounded)
         static let title = Font.system(.headline, design: .rounded)
         static let status = Font.system(.footnote, design: .rounded).weight(.medium)
+        static let code = Font.system(.title2, design: .monospaced).weight(.semibold)
+        static let speaker = Font.system(.caption, design: .rounded).weight(.semibold)
     }
 
     static func accent(_ seat: Seat) -> Color {

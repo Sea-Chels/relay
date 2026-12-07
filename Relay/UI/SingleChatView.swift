@@ -7,18 +7,19 @@ struct SingleChatView: View {
     @Environment(AppModel.self) private var model
 
     private var languages: SeatLanguages { model.seatLanguages }
-    private var awaiting: [LanguageID] {
-        languages.all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-    }
+    private var awaiting: [LanguageID] { model.activeLanguages }
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
             // Same order as the chat below: the other person's messages sit on the left, yours on the right.
+            // Linked, the other people choose their own languages on their phones.
             HStack(spacing: Theme.Spacing.s) {
-                LanguagePicker(seat: .far, selection: languages.far) { model.setLanguage($0, for: .far) }
-                Image(systemName: "arrow.left.arrow.right")
-                    .foregroundStyle(Theme.Palette.muted)
-                    .accessibilityHidden(true)
+                if !model.link.isLinked {
+                    LanguagePicker(seat: .far, selection: languages.far) { model.setLanguage($0, for: .far) }
+                    Image(systemName: "arrow.left.arrow.right")
+                        .foregroundStyle(Theme.Palette.muted)
+                        .accessibilityHidden(true)
+                }
                 LanguagePicker(seat: .near, selection: languages.near) { model.setLanguage($0, for: .near) }
             }
             .frame(maxWidth: .infinity)
@@ -40,9 +41,13 @@ struct SingleChatView: View {
     private var chat: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                let names = model.conversation.showsSpeakerNames
                 LazyVStack(spacing: Theme.Spacing.m) {
                     ForEach(model.conversation.utterances) { utterance in
-                        MessageCard(utterance: utterance, awaiting: awaiting, failed: failed(for: utterance))
+                        MessageCard(
+                            utterance: utterance, speakerName: names ? utterance.speakerName : nil,
+                            awaiting: awaiting, failed: failed(for: utterance)
+                        )
                             .id(utterance.id)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }

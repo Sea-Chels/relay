@@ -109,9 +109,10 @@ private struct ConversationDetailView: View {
 
     var body: some View {
         ScrollView {
+            let names = conversation.showsSpeakerNames
             LazyVStack(spacing: Theme.Spacing.m) {
                 ForEach(conversation.utterances) { utterance in
-                    MessageCard(utterance: utterance)
+                    MessageCard(utterance: utterance, speakerName: names ? utterance.speakerName : nil)
                 }
             }
             .padding(Theme.Spacing.l)

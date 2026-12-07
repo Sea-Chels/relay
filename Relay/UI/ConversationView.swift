@@ -8,10 +8,16 @@ struct ConversationView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmingReset = false
     @State private var showingHistory = false
+    @State private var showingShare = false
+
+    /// Linked phones always use one chat: each phone is its owner's, so there's no one across the table.
+    private var isSingleChat: Bool {
+        model.settings.layout == .singleChat || model.link.isLinked
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.settings.layout == .singleChat {
+            if isSingleChat {
                 SingleChatView()
                 controlBar
             } else {
@@ -21,6 +27,10 @@ struct ConversationView: View {
                 SeatPanel(seat: .near)
             }
         }
+        .animation(Theme.Motion.settle, value: isSingleChat)
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-debugShowShare") { showingShare = true } }
+        #endif
         .animation(Theme.Motion.settle, value: model.settings.layout)
         .background(Theme.Palette.canvas.ignoresSafeArea())
     }
@@ -31,7 +41,7 @@ struct ConversationView: View {
         ZStack(alignment: .top) {
             sideButtons
                 .frame(height: Theme.Size.micGlow)
-            MicOrb(state: model.listener.state, enabled: model.canListen, languages: model.seatLanguages.all) {
+            MicOrb(state: model.listener.state, enabled: model.canListen, languages: model.activeLanguages) {
                 model.toggleListening()
             }
         }
@@ -39,11 +49,15 @@ struct ConversationView: View {
             HistoryView { showingHistory = false }
                 .environment(model)
         }
+        .sheet(isPresented: $showingShare) {
+            ShareView { showingShare = false }
+                .environment(model)
+        }
         .padding(.horizontal, Theme.Spacing.xl)
         .padding(.vertical, Theme.Spacing.xs)
         .overlay(alignment: .top) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
         .overlay(alignment: .bottom) {
-            if model.settings.layout != .singleChat {
+            if !isSingleChat {
                 Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1)
             }
         }
@@ -52,7 +66,8 @@ struct ConversationView: View {
     private var sideButtons: some View {
         HStack(spacing: Theme.Spacing.s) {
             iconButton("arrow.counterclockwise", label: "New or clear conversation") { confirmingReset = true }
-                .disabled(model.conversation.utterances.isEmpty)
+                // Starting over mid-share would split this phone from the others; stop sharing first.
+                .disabled(model.conversation.utterances.isEmpty || model.link.role != .alone)
                 .confirmationDialog("Start over?", isPresented: $confirmingReset, titleVisibility: .visible) {
                     Button("New conversation") { Task { await model.startNewConversation() } }
                     Button("Delete this conversation", role: .destructive) { Task { await model.clearConversation() } }
@@ -61,6 +76,10 @@ struct ConversationView: View {
                 }
             iconButton("clock.arrow.circlepath", label: "History") { showingHistory = true }
             Spacer()
+            iconButton(
+                model.link.role == .alone ? "person.2" : "person.2.fill",
+                label: model.link.role == .alone ? "Share with other phones" : "Shared conversation"
+            ) { showingShare = true }
             iconButton("gearshape", label: "Settings", action: onOpenSettings)
         }
     }
