@@ -78,6 +78,7 @@ struct SetupView: View {
                 .background(Theme.Palette.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.field))
             Text("Goes on your messages when phones share a conversation.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
+            PersonColorPicker()
         }
         .card()
     }

@@ -25,7 +25,7 @@ public struct GuestList: Sendable, Equatable {
     public mutating func asked(_ message: PeerMessage, from phone: String) -> Participant? {
         guard !admitted.contains(phone), !refused.contains(phone), case .hello(let introduced) = message
         else { return nil }
-        let person = Participant(phone: phone, name: introduced.name, language: introduced.language)
+        let person = introduced.at(phone)
         if let index = requests.firstIndex(where: { $0.phone == phone }) {
             requests[index] = person
             return nil

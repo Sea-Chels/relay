@@ -79,6 +79,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// How Korean translations address the listener.
     public var koreanLevel = HonorificLevel.standard
     public var colorTheme = ColorTheme.standard
+    /// This phone's owner's color in shared conversations; nil until picked.
+    public var personColor: PersonColor?
 
     public static let maximumNameLength = 30
 
@@ -90,6 +92,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
         linked && !name.isEmpty ? name : nil
     }
 
+    /// The color to put on a message this phone heard; travels with the name, so only when it does.
+    public func speakerColor(linked: Bool) -> PersonColor? {
+        speakerName(linked: linked) == nil ? nil : personColor
+    }
+
     /// Trims, collapses runs of whitespace (a pasted newline would break a one-line tag) and caps the length.
     public static func cleanName(_ raw: String) -> String {
         let words = raw.split(whereSeparator: \.isWhitespace)
@@ -97,7 +104,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case layout, retention, name, readAloud, listenFor, koreanLevel, colorTheme
+        case layout, retention, name, readAloud, listenFor, koreanLevel, colorTheme, personColor
         /// Earlier versions stored a single "same direction" switch.
         case sameDirection
     }
@@ -114,6 +121,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         readAloud = (try? container.decodeIfPresent(Set<Seat>.self, forKey: .readAloud)) ?? []
         koreanLevel = (try? container.decodeIfPresent(HonorificLevel.self, forKey: .koreanLevel)) ?? .standard
         colorTheme = (try? container.decodeIfPresent(ColorTheme.self, forKey: .colorTheme)) ?? .standard
+        personColor = try? container.decodeIfPresent(PersonColor.self, forKey: .personColor)
         listenFor = WordList.clean(((try? container.decodeIfPresent([String].self, forKey: .listenFor)) ?? []).joined(separator: "\n"))
     }
 
@@ -126,5 +134,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
         try container.encode(listenFor, forKey: .listenFor)
         try container.encode(koreanLevel, forKey: .koreanLevel)
         try container.encode(colorTheme, forKey: .colorTheme)
+        try container.encodeIfPresent(personColor, forKey: .personColor)
     }
 }

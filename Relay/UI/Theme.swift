@@ -74,6 +74,13 @@ enum Theme {
         static let success = role(\.success)
         static let warning = role(\.warning)
         static let danger = role(\.danger)
+
+        /// Someone's chosen color, in the current theme's shade of it.
+        static func person(_ color: PersonColor) -> Color {
+            Color(UIColor { traits in
+                UIColor(color.shade(in: traits[ColorThemeTrait.self]).value(dark: traits.userInterfaceStyle == .dark))
+            })
+        }
         /// Behind a QR code in every theme: scanners need dark modules on light.
         static let scanLight = Color.white
 
@@ -117,8 +124,11 @@ enum Theme {
         static let disclosure = Font.caption.weight(.bold)
     }
 
-    static func accent(_ seat: Seat) -> Color {
-        switch seat {
+    /// A message's color: its speaker's own, when they picked one and the message shows their name;
+    /// otherwise their seat's.
+    static func accent(_ seat: Seat, person: PersonColor? = nil) -> Color {
+        if let person { return Palette.person(person) }
+        return switch seat {
         case .near: Palette.primary
         case .far: Palette.partner
         }

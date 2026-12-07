@@ -52,7 +52,8 @@ extension Utterance {
     public init(_ shared: SharedUtterance, myPhone: String) {
         self.init(
             id: shared.id, seat: shared.phone == myPhone ? .near : .far, sourceLanguage: shared.language,
-            sourceText: shared.text, spokenAt: shared.end, speakerName: shared.speakerName
+            sourceText: shared.text, spokenAt: shared.end, speakerName: shared.speakerName,
+            speakerColor: shared.speakerColor
         )
     }
 }

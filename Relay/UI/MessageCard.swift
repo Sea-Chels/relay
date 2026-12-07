@@ -24,7 +24,7 @@ struct MessageCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             if let speakerName {
-                SpeakerName(name: speakerName, seat: utterance.seat)
+                SpeakerName(name: speakerName, seat: utterance.seat, color: utterance.speakerColor)
             }
             labelled(utterance.sourceLanguage, time: utterance.spokenAt)
             Text(utterance.sourceText)
@@ -49,7 +49,7 @@ struct MessageCard: View {
                     .foregroundStyle(failed.contains(language) ? Theme.Palette.danger : Theme.Palette.muted)
             }
         }
-        .bubble(isOwn: isNear, accent: Theme.accent(utterance.seat))
+        .bubble(isOwn: isNear, accent: Theme.accent(utterance.seat, person: speakerName == nil ? nil : utterance.speakerColor))
         .padding(isNear ? .leading : .trailing, Theme.Spacing.xl * 2)
         .frame(maxWidth: .infinity, alignment: isNear ? .trailing : .leading)
         .accessibilityElement(children: .combine)
@@ -73,15 +73,16 @@ struct MessageCard: View {
     }
 }
 
-/// Who said a message, in their seat's accent.
+/// Who said a message, in their own color or their seat's.
 struct SpeakerName: View {
     let name: String
     let seat: Seat
+    let color: PersonColor?
 
     var body: some View {
         Text(name)
             .font(Theme.Typography.speaker)
-            .foregroundStyle(Theme.accent(seat))
+            .foregroundStyle(Theme.accent(seat, person: color))
             .accessibilityLabel("From \(name)")
     }
 }

@@ -6,11 +6,19 @@ public struct Participant: Codable, Sendable, Equatable {
     public let phone: String
     public let name: String
     public let language: LanguageID
+    /// Nil when they haven't picked one, or their phone's build predates colors.
+    public let color: PersonColor?
 
-    public init(phone: String, name: String, language: LanguageID) {
+    public init(phone: String, name: String, language: LanguageID, color: PersonColor? = nil) {
         self.phone = phone
         self.name = name
         self.language = language
+        self.color = color
+    }
+
+    /// The same person, under the link ID `phone`.
+    func at(_ phone: String) -> Participant {
+        Participant(phone: phone, name: name, language: language, color: color)
     }
 }
 
@@ -21,6 +29,8 @@ public struct SharedUtterance: Codable, Sendable, Equatable {
     /// The phone that heard it (see `Participant.phone`); messages are relayed, so the sender isn't enough.
     public let phone: String
     public let speakerName: String?
+    /// The speaker's color, sent with their name.
+    public let speakerColor: PersonColor?
     public let language: LanguageID
     public let text: String
     public let start: Date
@@ -29,12 +39,13 @@ public struct SharedUtterance: Codable, Sendable, Equatable {
     public let level: Float
 
     public init(
-        id: UUID, phone: String, speakerName: String?, language: LanguageID, text: String,
-        start: Date, end: Date, level: Float
+        id: UUID, phone: String, speakerName: String?, speakerColor: PersonColor? = nil, language: LanguageID,
+        text: String, start: Date, end: Date, level: Float
     ) {
         self.id = id
         self.phone = phone
         self.speakerName = speakerName
+        self.speakerColor = speakerColor
         self.language = language
         self.text = text
         self.start = start
@@ -81,7 +92,8 @@ public enum PeerMessage: Codable, Sendable, Equatable {
     case utterance(SharedUtterance)
     case correction(Correction)
 
-    /// Bumped on any change a phone running an older build couldn't read.
+    /// Bumped on any change a phone running an older build couldn't read. Not for added optional fields
+    /// (the person colors): older builds skip keys they don't know, and newer ones read a missing key as nil.
     public static let version = 3
 
     private struct Envelope: Codable {
@@ -159,7 +171,7 @@ public enum PeerRouting {
         guard role == .host else { return message }
         switch message {
         case .hello(let participant):
-            return .hello(Participant(phone: sender, name: participant.name, language: participant.language))
+            return .hello(participant.at(sender))
         case .utterance(let shared):
             return .utterance(shared.from(sender))
         case .correction(let correction):
@@ -183,16 +195,16 @@ extension SharedUtterance {
         let lateness = now.timeIntervalSince(end)
         guard lateness < 0 || lateness > allowedDelay else { return self }
         return SharedUtterance(
-            id: id, phone: phone, speakerName: speakerName, language: language, text: text,
-            start: start.addingTimeInterval(lateness), end: now, level: level
+            id: id, phone: phone, speakerName: speakerName, speakerColor: speakerColor, language: language,
+            text: text, start: start.addingTimeInterval(lateness), end: now, level: level
         )
     }
 
     /// The same message, attributed to `phone`.
     func from(_ phone: String) -> SharedUtterance {
         SharedUtterance(
-            id: id, phone: phone, speakerName: speakerName, language: language, text: text,
-            start: start, end: end, level: level
+            id: id, phone: phone, speakerName: speakerName, speakerColor: speakerColor, language: language,
+            text: text, start: start, end: end, level: level
         )
     }
 }

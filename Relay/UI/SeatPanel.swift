@@ -204,7 +204,7 @@ private struct LineBubble: View {
     var body: some View {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: Theme.Spacing.xs) {
             if let name = line.speakerName {
-                SpeakerName(name: name, seat: line.seat)
+                SpeakerName(name: name, seat: line.seat, color: line.speakerColor)
             }
             Text(line.text)
                 .font(Theme.Typography.transcript)
@@ -219,7 +219,7 @@ private struct LineBubble: View {
                 MisheardMarker(id: line.id, seat: line.seat, prompts: prompts)
             }
         }
-        .bubble(isOwn: isOwn, accent: Theme.accent(line.seat))
+        .bubble(isOwn: isOwn, accent: Theme.accent(line.seat, person: line.speakerColor))
         .padding(isOwn ? .leading : .trailing, Theme.Spacing.xl * 2)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .accessibilityElement(children: .combine)

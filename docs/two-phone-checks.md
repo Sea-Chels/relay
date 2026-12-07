@@ -28,6 +28,16 @@ languages, such as English on phone A and Korean on phone B.
 - `route: in ["BluetoothHFP"], out ["BluetoothHFP"]` when linked.
 - `echo cancellation false` with AirPods in.
 
+## Phase 5.2: each person's color
+
+| # | Do this | Expect |
+|---|---|---|
+| 19 | A picks a color in Settings → Your name, then links with B. | B's Share screen shows A's person icon in A's color. |
+| 20 | A speaks. | On both phones A's name shows in A's color, and A's message has A's color wash on A's phone. |
+| 21 | A changes color mid-conversation. | New messages and B's Share screen use the new color; earlier messages keep the old one. |
+| 22 | B has no color picked. | B's messages use the seat colors, as before. |
+| 23 | Switch either phone's theme. | Each person's color changes shade to suit it, but stays recognizably theirs. |
+
 ## Earlier phases, never run on two real phones
 
 Steps 2.3 and 3.x were checked with the phone hosting and the simulator as the guest, or on one phone.

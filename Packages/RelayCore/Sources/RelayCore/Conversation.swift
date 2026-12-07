@@ -30,6 +30,8 @@ public struct Utterance: Codable, Sendable, Equatable, Identifiable {
     public let spokenAt: Date
     /// The name of whoever said it, from their phone's settings; nil when it's unknown or unset.
     public let speakerName: String?
+    /// Their color, from their phone's settings, sent with the name; nil when unknown or unset.
+    public let speakerColor: PersonColor?
     public internal(set) var translations: [LanguageID: TranslationResult]
     /// The recognizer's mean per-word confidence, 0...1, on the phone that heard it; nil on other phones,
     /// when the recognizer reported none, and once corrected.
@@ -39,8 +41,8 @@ public struct Utterance: Codable, Sendable, Equatable, Identifiable {
 
     public init(
         id: UUID = UUID(), seat: Seat, sourceLanguage: LanguageID, sourceText: String,
-        spokenAt: Date, speakerName: String? = nil, translations: [LanguageID: TranslationResult] = [:],
-        confidence: Double? = nil
+        spokenAt: Date, speakerName: String? = nil, speakerColor: PersonColor? = nil,
+        translations: [LanguageID: TranslationResult] = [:], confidence: Double? = nil
     ) {
         self.id = id
         self.seat = seat
@@ -48,6 +50,7 @@ public struct Utterance: Codable, Sendable, Equatable, Identifiable {
         self.sourceText = sourceText
         self.spokenAt = spokenAt
         self.speakerName = speakerName
+        self.speakerColor = speakerColor
         self.translations = translations
         self.confidence = confidence
     }
@@ -182,7 +185,8 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
         return TranscriptLine(
             id: utterance.id, seat: utterance.seat, text: text,
             sourceText: kind == .original ? nil : utterance.sourceText, kind: kind,
-            speakerName: showsName ? utterance.speakerName : nil, mayBeMisheard: utterance.mayBeMisheard
+            speakerName: showsName ? utterance.speakerName : nil, speakerColor: showsName ? utterance.speakerColor : nil,
+            mayBeMisheard: utterance.mayBeMisheard
         )
     }
 }
@@ -203,6 +207,8 @@ public struct TranscriptLine: Sendable, Equatable, Identifiable {
     public let kind: Kind
     /// Set only when the conversation shows names (see `Conversation.showsSpeakerNames`).
     public let speakerName: String?
+    /// Set with `speakerName`, when the speaker picked one.
+    public let speakerColor: PersonColor?
     /// The original may be misheard (see `Misheard`), so this line, translated or not, may be wrong.
     public let mayBeMisheard: Bool
 }

@@ -204,24 +204,27 @@ struct ShareView: View {
 
     private var peopleList: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            person(name: "\(model.settings.name) (you)", language: model.seatLanguages.near)
+            person(name: "\(model.settings.name) (you)", language: model.seatLanguages.near, color: model.settings.personColor)
             if link.people.isEmpty {
                 Text("Waiting for others to join…")
                     .font(Theme.Typography.status)
                     .foregroundStyle(Theme.Palette.muted)
             }
             ForEach(link.people, id: \.phone) { participant in
-                person(name: participant.name, language: participant.language, isHost: participant.phone == link.hostPhone)
+                person(
+                    name: participant.name, language: participant.language, color: participant.color,
+                    isHost: participant.phone == link.hostPhone
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// A guest sees which person is hosting, to check they joined who they meant to.
-    private func person(name: String, language: LanguageID, isHost: Bool = false) -> some View {
+    private func person(name: String, language: LanguageID, color: PersonColor?, isHost: Bool = false) -> some View {
         HStack(spacing: Theme.Spacing.s) {
             Image(systemName: "person.fill")
-                .foregroundStyle(Theme.Palette.muted)
+                .foregroundStyle(color.map(Theme.Palette.person) ?? Theme.Palette.muted)
                 .accessibilityHidden(true)
             Text(name).font(Theme.Typography.status)
             if isHost {

@@ -181,13 +181,14 @@ final class AppModel {
         let speakerName = settings.speakerName(linked: link.isLinked)
         let shared = SharedUtterance(
             id: UUID(), phone: link.phone.displayName, speakerName: speakerName,
-            language: hypothesis.language, text: hypothesis.text, start: heard.start, end: heard.end, level: heard.level
+            speakerColor: settings.speakerColor(linked: link.isLinked), language: hypothesis.language,
+            text: hypothesis.text, start: heard.start, end: heard.end, level: heard.level
         )
         heardLog.record(shared)
         conversation.append(Utterance(
             id: shared.id, seat: seatLanguages.seat(for: hypothesis.language) ?? .near,
             sourceLanguage: hypothesis.language, sourceText: hypothesis.text, spokenAt: heard.end,
-            speakerName: shared.speakerName, confidence: hypothesis.confidence
+            speakerName: shared.speakerName, speakerColor: shared.speakerColor, confidence: hypothesis.confidence
         ))
         if link.isLinked {
             link.send(.utterance(shared))
@@ -220,7 +221,9 @@ final class AppModel {
 
     /// How this phone introduces its owner to the others.
     private var me: Participant {
-        Participant(phone: link.phone.displayName, name: settings.name, language: seatLanguages.near)
+        Participant(
+            phone: link.phone.displayName, name: settings.name, language: seatLanguages.near, color: settings.personColor
+        )
     }
 
     /// Starts a shared conversation. It starts fresh, so guests never receive what was said before sharing.
@@ -351,6 +354,11 @@ final class AppModel {
         link.send(.hello(me))
     }
 
+    func setPersonColor(_ color: PersonColor) {
+        settingsStore.update { $0.personColor = color }
+        link.send(.hello(me))
+    }
+
     func setReadAloud(_ on: Bool, for seat: Seat) {
         settingsStore.update { if on { $0.readAloud.insert(seat) } else { $0.readAloud.remove(seat) } }
         listener.update(mic: micSetup)
@@ -469,7 +477,7 @@ final class AppModel {
     }
 
     /// Puts `next` on screen with fresh per-conversation state.
-    private func replaceConversation(with next: Conversation = Conversation(createdAt: .now)) {
+    func replaceConversation(with next: Conversation = Conversation(createdAt: .now)) {
         conversation = next
         translations.clearFailures()
         heardLog = HeardLog()

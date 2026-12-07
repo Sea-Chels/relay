@@ -201,9 +201,23 @@ OK. Each step's status is kept up to date here.
     2 s after a switch, with no relaunch.
 - **Later:** the mic-switch chip under the orb works but is small; enlarge it in the design pass.
 
-### 5.2 Each person's color follows them. Status: not started
+### 5.2 Each person's color follows them. Status: done (two-phone check pending)
 - In a shared conversation, each person's chosen accent color travels with their introduction (`Participant`,
   version bump), so speakers are recognizable at a glance on every phone.
+- **As built:**
+  - Settings → Your name → Your color: six colors (`PersonColor`). Each has a shade fitted to every
+    theme, with a stronger one for high contrast; `PersonColorTests` checks names in each color on every
+    surface they sit on.
+  - The color travels with the introduction (`Participant.color`, shown beside each person in Share) and
+    with each message, beside the speaker's name (`SharedUtterance.speakerColor`, kept in History). Like
+    the name, it's sent only once a name is set, and it's the color at the time the message was said.
+  - Where a name shows, it's in that person's color, and so is the wash on their own messages. Without
+    a color, messages keep their seat's color as before.
+  - **No version bump**, against the plan: the new fields are optional. Older builds skip keys they don't
+    know, and newer builds read a missing color as none, so phones on either build still link. A bump
+    would have stopped them linking for no gain. Tested with an older build's introduction.
+  - Checked on the simulator with a staged conversation (`-debugPeople`); the real path needs two
+    phones (`docs/two-phone-checks.md`).
 
 ## After the cycle
 

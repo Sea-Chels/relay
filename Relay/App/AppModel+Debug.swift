@@ -16,6 +16,8 @@ extension AppModel {
     /// `-debugKoreanLevel LEVEL` (formal, polite or casual) sets the Korean speech level first, and after
     /// `-debugSay` logs which engine made the Korean translation and the level each sentence ended in.
     ///
+    /// `-debugPeople COLOR` opens a conversation between "Mina" (teal, the far seat) and this phone's owner
+    /// in COLOR (blue, teal, green, violet, rose or orange), to show names and colors without a link.
     /// `-debugColorTheme THEME` (dusk, harbor, meadow or highContrast) switches the color theme two
     /// seconds after launch, to check every screen redraws in place.
     ///
@@ -90,6 +92,19 @@ extension AppModel {
             }
             guard link.isLinked else { return }
             try? await Task.sleep(for: .seconds(1))
+        }
+        if let color = value(after: "-debugPeople").flatMap(PersonColor.init(rawValue:)) {
+            setPersonColor(color)
+            var shown = Conversation(createdAt: .now)
+            shown.append(Utterance(
+                seat: .far, sourceLanguage: seatLanguages.far, sourceText: "Is the station far from here?",
+                spokenAt: .now.addingTimeInterval(-20), speakerName: "Mina", speakerColor: .teal
+            ))
+            shown.append(Utterance(
+                seat: .near, sourceLanguage: seatLanguages.near, sourceText: "About ten minutes on foot.",
+                spokenAt: .now.addingTimeInterval(-10), speakerName: "Aaron", speakerColor: color
+            ))
+            replaceConversation(with: shown)
         }
         if let theme = value(after: "-debugColorTheme").flatMap(ColorTheme.init(rawValue:)) {
             Task {
