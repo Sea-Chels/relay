@@ -49,17 +49,20 @@ Each step's status is kept up to date here.
 - The code stays the only secret, and the host still approves every join.
 - **Done when:** scanning the host's QR with the Camera app on another phone joins in one tap.
 
-### 1.4 Two-screen first launch. Status: built and tested; waiting for OK
+### 1.4 Two-screen first launch. Status: done
 - First launch is two screens:
   1. Pick your language and the other person's.
   2. Download what's needed (mic permission included).
 - Your name is asked only the first time you share.
 - Everything else stays in Settings.
 - **Done when:** a fresh install reaches a working conversation in two screens; screenshots before and after.
+- **Later:** the screens work but look plain; give them a proper design pass (with 5.1's themes, say).
+- **Open question:** iOS keeps keychain items after the app is deleted, so a reinstall still asks for the
+  old PIN. Proposed fix: the first launch after an install deletes leftover keychain items.
 
 ## Phase 2: Easier mid-conversation
 
-### 2.1 Read translations aloud. Status: not started
+### 2.1 Read translations aloud. Status: in progress
 - On-device voices (`AVSpeechSynthesizer`, voices already on the phone) read each translation in the
   listener's language. A per-seat toggle, off by default.
 - The mic ignores what Relay itself is saying, so its own voice is never transcribed. Listening pauses its
