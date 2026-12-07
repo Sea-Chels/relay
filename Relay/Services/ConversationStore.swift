@@ -37,7 +37,10 @@ actor ConversationStore {
 
     func save(_ conversation: Conversation) throws {
         let sealed = try SealedCodec.seal(conversation, key: key)
-        try sealed.write(to: fileURL(for: conversation.id), options: [.atomic, .completeFileProtection])
+        let url = fileURL(for: conversation.id)
+        try sealed.write(to: url, options: [.atomic, .completeFileProtection])
+        // Dated by last activity, so finding expired conversations needs no decrypting (see `purge`).
+        try FileManager.default.setAttributes([.modificationDate: conversation.lastActivity], ofItemAtPath: url.path)
     }
 
     func delete(_ id: UUID) throws {
@@ -70,14 +73,14 @@ actor ConversationStore {
     /// Deletes conversations whose last activity is older than `retention` allows; returns their ids.
     @discardableResult
     func purge(_ retention: Retention, now: Date) throws -> [UUID] {
-        let expired = try all().filter { retention.isExpired(lastActivity: $0.lastActivity, now: now) }.map(\.id)
-        for id in expired {
-            try delete(id)
+        let expired = try files().filter { retention.isExpired(lastActivity: try modificationDate($0), now: now) }
+        for url in expired {
+            try FileManager.default.removeItem(at: url)
         }
         if !expired.isEmpty {
             Diagnostics.storage.info("auto-deleted \(expired.count) conversations")
         }
-        return expired
+        return expired.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
     }
 
     private func files() throws -> [URL] {
