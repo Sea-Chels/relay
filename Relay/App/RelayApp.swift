@@ -9,6 +9,7 @@ struct RelayApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        FreshInstall.clearLeftoverSecrets()
         let model = AppModel()
         _model = State(initialValue: model)
         // Lets Siri, Shortcuts and the Action button reach the running app (see `StartRelayIntent`).

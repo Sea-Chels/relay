@@ -58,8 +58,9 @@ OK. Each step's status is kept up to date here.
 - Everything else stays in Settings.
 - **Done when:** a fresh install reaches a working conversation in two screens; screenshots before and after.
 - **Later:** the screens work but look plain; give them a proper design pass (with 5.1's themes, say).
-- **Open question:** iOS keeps keychain items after the app is deleted, so a reinstall still asks for the
-  old PIN. Proposed fix: the first launch after an install deletes leftover keychain items.
+- **Reinstalling starts fresh (done, with phase 2):** iOS keeps keychain items after the app is deleted, so a
+  reinstall still asked for the old PIN. The first launch of a fresh install (no app data yet) now deletes
+  Relay's keychain items; an update keeps them. A failed delete is retried on the next launch.
 
 ## Phase 2: Easier mid-conversation
 

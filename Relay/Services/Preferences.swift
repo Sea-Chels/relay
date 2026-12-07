@@ -4,7 +4,7 @@ import Foundation
 /// backups. UserDefaults would copy them into iCloud and computer backups.
 enum Preferences {
     enum Key: String {
-        case seatLanguages, settings, welcome
+        case seatLanguages, settings, welcome, leftoverSecretsCleared
     }
 
     /// Nil when nothing is stored or it can't be read. Picks up values earlier versions kept in

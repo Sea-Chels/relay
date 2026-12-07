@@ -12,3 +12,18 @@ import RelayCore
         #expect(!FirstLaunch.needsWelcome(finished: nil, hasEarlierPreferences: true))
     }
 }
+
+@Suite struct LeftoverSecretsTests {
+    @Test func aFreshInstallClearsLeftoverSecrets() {
+        #expect(FirstLaunch.clearsLeftoverSecrets(cleared: nil, hasAppData: false))
+    }
+
+    @Test func anUpgradeKeepsItsPin() {
+        #expect(!FirstLaunch.clearsLeftoverSecrets(cleared: nil, hasAppData: true))
+    }
+
+    @Test func aFailedClearIsRetriedAndADoneOneIsNot() {
+        #expect(FirstLaunch.clearsLeftoverSecrets(cleared: false, hasAppData: true))
+        #expect(!FirstLaunch.clearsLeftoverSecrets(cleared: true, hasAppData: false))
+    }
+}
