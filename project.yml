@@ -1,0 +1,62 @@
+# Source of truth for the Xcode project. Run `xcodegen` after editing; Relay.xcodeproj is generated and not committed.
+name: Relay
+options:
+  bundleIdPrefix: com.seachels
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+
+packages:
+  RelayCore:
+    path: Packages/RelayCore
+
+targets:
+  Relay:
+    type: application
+    platform: iOS
+    sources:
+      - path: Relay
+    dependencies:
+      - package: RelayCore
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.seachels.relay
+        APP_DISPLAY_NAME: Relay
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: Relay/Info.plist
+      properties:
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        NSMicrophoneUsageDescription: Relay listens only while you hold the talk button, so it can transcribe and translate what you say. Audio never leaves this phone.
+        NSSpeechRecognitionUsageDescription: Relay turns speech into text on this phone so it can be translated. Nothing is sent to a server.
+        ITSAppUsesNonExemptEncryption: false
+        UIFileSharingEnabled: false
+        LSSupportsOpeningDocumentsInPlace: false
+
+schemes:
+  Relay:
+    build:
+      targets:
+        Relay: all
+    test:
+      targets:
+        - package: RelayCore/RelayCoreTests
