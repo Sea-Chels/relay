@@ -33,7 +33,7 @@ struct ShareView: View {
                 .padding(Theme.Spacing.l)
             }
             .background(Theme.Palette.canvas.ignoresSafeArea())
-            .onChange(of: model.linkedJoinCode, initial: true) { model.settleLinkedJoin() }
+            .onChange(of: model.joinLinks.code, initial: true) { model.settleLinkedJoin() }
             .onChange(of: model.settings.name) { model.settleLinkedJoin() }
             .navigationTitle("Shared conversation")
             .navigationBarTitleDisplayMode(.inline)

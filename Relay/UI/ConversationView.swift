@@ -31,7 +31,7 @@ struct ConversationView: View {
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-debugShowShare") { showingShare = true } }
         #endif
-        .onChange(of: model.linkedJoinCode, initial: true) { _, code in
+        .onChange(of: model.joinLinks.code, initial: true) { _, code in
             if code != nil { showingShare = true }
         }
         .animation(Theme.Motion.settle, value: model.settings.layout)
@@ -52,7 +52,7 @@ struct ConversationView: View {
             HistoryView { showingHistory = false }
                 .environment(model)
         }
-        .sheet(isPresented: $showingShare, onDismiss: model.forgetLinkedJoin) {
+        .sheet(isPresented: $showingShare, onDismiss: model.joinLinks.forget) {
             ShareView { showingShare = false }
                 .environment(model)
         }

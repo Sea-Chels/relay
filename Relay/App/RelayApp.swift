@@ -24,7 +24,7 @@ struct RelayApp: App {
                 .task {
                     await model.launch()
                     // The welcome covers setup on a first launch; a join link opening the app puts sharing first.
-                    showingSetup = !model.readiness.report.isReadyOffline && model.linkedJoinCode == nil
+                    showingSetup = !model.readiness.report.isReadyOffline && model.joinLinks.code == nil
                         && !model.welcome.isNeeded
                     #if DEBUG
                     // Simulator screenshots: setup can never finish there, so its sheet would hide the conversation.
@@ -54,7 +54,7 @@ struct RelayApp: App {
     }
 
     private func open(_ url: URL) {
-        if model.openLink(url) { showingSetup = false }
+        if model.joinLinks.open(url) { showingSetup = false }
     }
 
     @ViewBuilder
