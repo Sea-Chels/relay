@@ -8,10 +8,6 @@ import WhisperKit
 /// recognizers drop. The model is fetched once from Hugging Face (no user data is sent) into Application
 /// Support, excluded from backup; after that everything runs offline.
 actor SpokenLanguageDetector {
-    enum InstallError: Error {
-        case modelFolderMissing, modelOutsideStorage
-    }
-
     static let variant = "openai_whisper-tiny"
     static let sampleRate: Double = 16_000
     /// Whisper hears at most one 30-second window.
@@ -25,8 +21,10 @@ actor SpokenLanguageDetector {
 
     // MARK: Install
 
+    private static let storage = ModelStorage(folderName: "SpokenLanguageModel", markerName: "\(variant).installed")
+
     static func isInstalled() -> Bool {
-        (try? installedModelFolder()) != nil
+        storage.isInstalled
     }
 
     /// Downloads the model, then loads it once so the tokenizer is fetched too; later loads need no network.
@@ -34,16 +32,15 @@ actor SpokenLanguageDetector {
     // run on the caller's actor (the main actor, under approachable concurrency).
     @concurrent
     static func download(progress: @escaping @Sendable (Double) -> Void) async throws {
-        let storage = try storageDirectory()
-        let folder = try await WhisperKit.download(variant: variant, downloadBase: storage) { progress($0.fractionCompleted) }
-        _ = try await WhisperKit(configuration(modelFolder: folder, storage: storage))
-        try Data(relativePath(of: folder, in: storage).utf8).write(to: marker(in: storage), options: .atomic)
+        let directory = try storage.directory()
+        let folder = try await WhisperKit.download(variant: variant, downloadBase: directory) { progress($0.fractionCompleted) }
+        _ = try await WhisperKit(configuration(modelFolder: folder, storage: directory))
+        try storage.markInstalled(folder)
     }
 
     @concurrent
     static func load() async throws -> SpokenLanguageDetector {
-        let storage = try storageDirectory()
-        let whisper = try await WhisperKit(configuration(modelFolder: try installedModelFolder(), storage: storage))
+        let whisper = try await WhisperKit(configuration(modelFolder: try storage.installedFolder(), storage: try storage.directory()))
         return SpokenLanguageDetector(whisper: whisper)
     }
 
@@ -52,38 +49,6 @@ actor SpokenLanguageDetector {
             modelFolder: modelFolder.path, tokenizerFolder: storage,
             verbose: false, logLevel: .error, prewarm: false, load: true, download: false
         )
-    }
-
-    private static func storageDirectory() throws -> URL {
-        var directory = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        ).appending(path: "SpokenLanguageModel", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var excluded = URLResourceValues()
-        excluded.isExcludedFromBackup = true
-        try directory.setResourceValues(excluded)
-        return directory
-    }
-
-    /// Written only after a complete download; holds the model folder relative to storage, because the
-    /// app container's absolute path changes between installs.
-    private static func marker(in storage: URL) -> URL {
-        storage.appending(path: "\(variant).installed")
-    }
-
-    private static func installedModelFolder() throws -> URL {
-        let storage = try storageDirectory()
-        let relative = try String(contentsOf: marker(in: storage), encoding: .utf8)
-        let folder = storage.appending(path: relative, directoryHint: .isDirectory)
-        guard FileManager.default.fileExists(atPath: folder.path) else { throw InstallError.modelFolderMissing }
-        return folder
-    }
-
-    private static func relativePath(of folder: URL, in storage: URL) throws -> String {
-        let base = storage.resolvingSymlinksInPath().path + "/"
-        let path = folder.resolvingSymlinksInPath().path
-        guard path.hasPrefix(base) else { throw InstallError.modelOutsideStorage }
-        return String(path.dropFirst(base.count))
     }
 
     // MARK: Inference
