@@ -17,6 +17,12 @@ The screen is split in two. The top half is drawn upside down for the person acr
 
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 
+### Several phones, one conversation
+
+For groups, each person can use their own phone. One phone taps the people button and shows a QR code (with a six-letter code underneath for typing); the others scan it. Each phone then listens only for its owner, in their language, tags their messages with the name set in Settings, and shows everyone's messages translated into its owner's language. When one voice reaches two phones, the quieter copy is hidden on every phone (`CrossTalk`).
+
+To try it with the simulator, which can't recognize speech: launch the phone with `-debugHost`, read the code from its `link` log, then launch the simulator with `-debugJoin CODE -debugSay "some text"`. Two simulators on one Mac can't reach each other; use a phone and a simulator.
+
 ## Requirements
 
 | | |
@@ -53,9 +59,9 @@ Speech recognition does not run in the Simulator. Test on a real device.
 | Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
 | App switcher | The screen is covered whenever the app isn't frontmost. |
 | Erase | Offline setup → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
+| Shared conversations | Phones connect directly over Wi-Fi or Bluetooth (MultipeerConnectivity, `encryptionPreference = .required`); nothing goes through a server. Nearby devices see only a random ID that changes every launch, never a name. A guest gets in only by presenting the code the host shows, so someone nearby who hasn't seen the screen can't join. Names and messages travel only inside the encrypted session. Each phone keeps its own copy, sealed with its own key and deleted on its own schedule; leaving doesn't erase what others kept. |
+| Camera | Used only to read the join code; nothing is recorded. |
 | Network | Apple's speech and translation models download through system frameworks. The one network call of the app's own is the optional language-detection download (about 80 MB from Hugging Face `argmaxinc/whisperkit-coreml`), which sends no user data. One third-party package, WhisperKit, which has no analytics or telemetry. |
-
-When guest phones arrive (Phase 4), the peer link will use MultipeerConnectivity with `encryptionPreference = .required`.
 
 ## Project layout
 
@@ -69,12 +75,15 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   LanguageResolver.swift    decides which language an utterance was in
   Readiness.swift           what must be installed before going offline
   SealedCodec.swift         AES-GCM seal/open for anything written to disk
+  PeerProtocol.swift        what phones send each other; join codes
+  CrossTalk.swift           hides the quieter copy when one voice reaches two phones
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution
   Services/                 MicrophoneStream, UtteranceRouter, TranscriptionSession, AppleTranslator,
-                            ReadinessModel, ConversationStore, ConversationKeychain
-  UI/                       Theme (palette, type, recipes), ConversationView, SeatPanel, SetupView
+                            ReadinessModel, ConversationStore, ConversationKeychain, PeerLink
+  UI/                       Theme (palette, type, recipes), ConversationView, SeatPanel, SingleChatView,
+                            ShareView, SetupView
 ```
 
 ## Adding a language
@@ -93,8 +102,8 @@ CI runs the core tests on every push and pull request.
 ## Roadmap
 
 1. Tap-to-talk, two languages ✓
-2. **Hands-free: VAD segmentation, parallel transcribers, language resolver** ← current
-3. Speaker separation (FluidAudio diarization and enrollment)
-4. 3+ languages and guest phones (MultipeerConnectivity)
+2. Hands-free: VAD segmentation, parallel transcribers, language resolver ✓
+3. **Guest phones with names (MultipeerConnectivity)** ← current. Voice-based speaker separation was tried with SpeakerKit and dropped: it couldn't tell voices apart reliably.
+4. 3+ languages
 5. Accuracy upgrade: TranslateGemma 4B via llama.cpp refines Apple's draft
 6. Polish: phrase cache, TTS with echo protection, history and export, formality settings
