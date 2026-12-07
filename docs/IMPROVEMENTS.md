@@ -78,7 +78,7 @@ Each step's status is kept up to date here.
   without). Accuracy from a Mac speaker: ~37% word errors with echo cancellation vs ~34% without, inside
   the 28–43% run-to-run spread. AirPods get the voice over Bluetooth output while the phone's mic listens.
 
-### 2.2 "Show them" card. Status: in progress
+### 2.2 "Show them" card. Status: built and tested; waiting for OK
 - Tap a message to show its translation full screen in large type, readable at arm's length; tap again to
   dismiss.
 - Works with VoiceOver and Dynamic Type; the content behind it is hidden from VoiceOver while it's up.

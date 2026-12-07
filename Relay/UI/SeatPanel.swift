@@ -221,6 +221,7 @@ private struct LineBubble: View {
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .accessibilityElement(children: .combine)
         .textSelection(.enabled)
+        .modifier(ShowsFullScreen(id: line.id))
     }
 
     private var isSettled: Bool {

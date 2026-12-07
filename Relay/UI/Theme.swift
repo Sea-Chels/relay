@@ -33,6 +33,8 @@ enum Theme {
         static let joinCode: CGFloat = 200
         static let scanner: CGFloat = 260
         static let pinField: CGFloat = 220
+        /// The "Show them" card's text before Dynamic Type scaling: readable at arm's length.
+        static let showThemText: CGFloat = 48
     }
 
     enum Motion {

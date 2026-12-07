@@ -28,7 +28,7 @@ extension AppModel {
     /// heard (the rate only; never the words).
     ///
     /// Screens: `-debugFinishWelcome` marks the first-launch welcome done. Elsewhere, `-debugShowShare`
-    /// opens sharing, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
+    /// opens sharing, `-debugShowCard` the newest message as a "Show them" card, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
     /// opens a link as the Camera app would.
     /// Word-level edit distance over the expected word count; case and punctuation ignored.
     private static func wordErrorRate(heard: String, expected: String) -> Double {

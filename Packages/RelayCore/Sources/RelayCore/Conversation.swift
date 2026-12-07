@@ -128,24 +128,34 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
     /// The conversation as one reader sees it: everything in their language when available.
     public func transcript(for reader: LanguageID, failed: Set<TranslationKey>) -> [TranscriptLine] {
         let names = showsSpeakerNames
-        return utterances.map { utterance in
-            let kind: TranscriptLine.Kind
-            let text: String
-            if utterance.sourceLanguage == reader {
-                (kind, text) = (.original, utterance.sourceText)
-            } else if let translation = utterance.translations[reader] {
-                (kind, text) = (.translated(translation.quality), translation.text)
-            } else if failed.contains(TranslationKey(utteranceID: utterance.id, target: reader)) {
-                (kind, text) = (.failed, utterance.sourceText)
-            } else {
-                (kind, text) = (.pending, utterance.sourceText)
-            }
-            return TranscriptLine(
-                id: utterance.id, seat: utterance.seat, text: text,
-                sourceText: kind == .original ? nil : utterance.sourceText, kind: kind,
-                speakerName: names ? utterance.speakerName : nil
-            )
+        return utterances.map { Self.line(for: $0, reader: reader, failed: failed, showsName: names) }
+    }
+
+    /// One message as one reader sees it; nil when it isn't in the conversation.
+    public func line(for id: UUID, reader: LanguageID, failed: Set<TranslationKey>) -> TranscriptLine? {
+        utterances.first { $0.id == id }
+            .map { Self.line(for: $0, reader: reader, failed: failed, showsName: showsSpeakerNames) }
+    }
+
+    private static func line(
+        for utterance: Utterance, reader: LanguageID, failed: Set<TranslationKey>, showsName: Bool
+    ) -> TranscriptLine {
+        let kind: TranscriptLine.Kind
+        let text: String
+        if utterance.sourceLanguage == reader {
+            (kind, text) = (.original, utterance.sourceText)
+        } else if let translation = utterance.translations[reader] {
+            (kind, text) = (.translated(translation.quality), translation.text)
+        } else if failed.contains(TranslationKey(utteranceID: utterance.id, target: reader)) {
+            (kind, text) = (.failed, utterance.sourceText)
+        } else {
+            (kind, text) = (.pending, utterance.sourceText)
         }
+        return TranscriptLine(
+            id: utterance.id, seat: utterance.seat, text: text,
+            sourceText: kind == .original ? nil : utterance.sourceText, kind: kind,
+            speakerName: showsName ? utterance.speakerName : nil
+        )
     }
 }
 

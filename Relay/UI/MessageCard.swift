@@ -51,6 +51,7 @@ struct MessageCard: View {
         .frame(maxWidth: .infinity, alignment: isNear ? .trailing : .leading)
         .accessibilityElement(children: .combine)
         .textSelection(.enabled)
+        .modifier(ShowsFullScreen(id: utterance.id))
     }
 
     private var divider: some View {

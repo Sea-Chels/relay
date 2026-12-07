@@ -9,6 +9,8 @@ struct ConversationView: View {
     @State private var confirmingReset = false
     @State private var showingHistory = false
     @State private var showingShare = false
+    /// The message on the "Show them" card, if one is up.
+    @State private var shownMessage: UUID?
 
     /// Linked phones always use one chat: each phone is its owner's, so there's no one across the table.
     private var isSingleChat: Bool {
@@ -27,15 +29,39 @@ struct ConversationView: View {
                 SeatPanel(seat: .near)
             }
         }
+        .accessibilityHidden(shownCard != nil)
+        .environment(\.showMessage, model.link.isLinked ? nil : { shownMessage = $0 })
+        .overlay {
+            if let (line, language) = shownCard {
+                ShowThemCard(line: line, language: language) { shownMessage = nil }
+                    .transition(.opacity)
+            }
+        }
+        .onChange(of: model.link.isLinked) { shownMessage = nil }
+        .animation(Theme.Motion.settle, value: shownMessage)
         .animation(Theme.Motion.settle, value: isSingleChat)
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-debugShowShare") { showingShare = true } }
+        // `-debugShowCard`: the newest message opens as a "Show them" card.
+        .onChange(of: model.conversation.utterances.count, initial: true) {
+            if ProcessInfo.processInfo.arguments.contains("-debugShowCard") { shownMessage = model.conversation.utterances.last?.id }
+        }
         #endif
         .onChange(of: model.joinLinks.code, initial: true) { _, code in
             if code != nil { showingShare = true }
         }
         .animation(Theme.Motion.settle, value: model.settings.layout)
         .background(Theme.Palette.canvas.ignoresSafeArea())
+    }
+
+    /// Gone when the message was cleared or phones linked while the card was up.
+    private var shownCard: (TranscriptLine, LanguageID)? {
+        guard let id = shownMessage,
+              let speaker = model.conversation.utterances.first(where: { $0.id == id })?.seat,
+              let language = ShowThem.language(for: speaker, seats: model.seatLanguages, linked: model.link.isLinked),
+              let line = model.conversation.line(for: id, reader: language, failed: model.failedTranslations)
+        else { return nil }
+        return (line, language)
     }
 
     /// The orb sits in the bar's layout, not over it, so the bar grows to fit the orb, its glow and

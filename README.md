@@ -26,6 +26,8 @@ Relay opens already listening, after the PIN if one is set.
 
 Each language button has a speaker toggle next to it: turned on, translations into that language are read aloud as they arrive, with the phone's own on-device voices, while listening is on. Relay's voice plays through the mic's own audio engine with Apple's echo cancellation (on only while a seat reads aloud), and the mic also skips the time it's speaking, so its voice is never transcribed as a new message. With AirPods in, the voice plays in your ears while the phone's mic keeps hearing the room.
 
+Tap any message to show it full screen in large type, in the other person's language, to turn the phone toward them; tap again to close.
+
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 
 ### Several phones, one conversation
@@ -108,6 +110,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   StartRequest.swift        when a "Start Relay" request from Siri or a control may start the mic
   FirstLaunch.swift         when the two-screen welcome shows
   ReadAloud.swift           which new translations are read aloud
+  ShowThem.swift            which language the full-screen "Show them" card uses
 Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
@@ -121,7 +124,7 @@ Relay/
                             Speaker
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
-                            RequirementsList, WelcomeView, RoundIconButton, AppLockSettings,
+                            RequirementsList, WelcomeView, RoundIconButton, ShowThemCard, AppLockSettings,
                             LockView
 ```
 
