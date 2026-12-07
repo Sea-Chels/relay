@@ -23,13 +23,22 @@ struct RelayApp: App {
                 .tint(Theme.Palette.indigo)
                 .task {
                     await model.launch()
-                    showingSetup = !model.readiness.report.isReadyOffline
+                    // A join link opened the app: the sharing screen comes first; setup stays in Settings.
+                    showingSetup = !model.readiness.report.isReadyOffline && model.linkedJoinCode == nil
                     #if DEBUG
                     // Simulator screenshots: setup can never finish there, so its sheet would hide the conversation.
                     if ProcessInfo.processInfo.arguments.contains("-skipSetupSheet") { showingSetup = false }
                     await model.runDebugHooks(arguments: ProcessInfo.processInfo.arguments)
+                    // `-debugOpenLink URL`: opens a link as if the Camera app had, skipping iOS's confirmation.
+                    let arguments = ProcessInfo.processInfo.arguments
+                    if let index = arguments.firstIndex(of: "-debugOpenLink"), index + 1 < arguments.count,
+                       let url = URL(string: arguments[index + 1]) {
+                        try? await Task.sleep(for: .seconds(1))
+                        open(url)
+                    }
                     #endif
                 }
+                .onOpenURL(perform: open)
                 .onChange(of: model.lock.isLocked) { _, locked in
                     if !locked { model.settleStartRequest() }
                 }
@@ -41,6 +50,10 @@ struct RelayApp: App {
                     }
                 }
         }
+    }
+
+    private func open(_ url: URL) {
+        if model.openLink(url) { showingSetup = false }
     }
 
     @ViewBuilder

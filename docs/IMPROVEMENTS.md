@@ -41,7 +41,8 @@ Each step's status is kept up to date here.
 - **Done when:** the control can be added in Control Center and opens Relay listening.
 
 ### 1.3 Join by scanning with the Camera app. Status: in progress
-- The join QR holds a link Relay registers, `relay://join/CODE`, instead of a bare code. The iPhone Camera
+- The join QR holds a link Relay registers, `relay-chat://join/CODE`, instead of a bare code. (Not
+  `relay://`: a scheme another app might also claim makes iOS pick either.) The iPhone Camera
   app offers "Open in Relay", which goes straight into joining. Relay's own scanner reads both the new and
   the old form.
 - Link handling lives in a pure, tested parser in RelayCore (it extends `JoinCode.parse`).

@@ -81,8 +81,23 @@ public enum JoinCode {
     /// No 0/O or 1/I/L, so it reads aloud and types without mix-ups.
     public static let alphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
     public static let length = 6
-    /// The QR code holds this prefix and the code, so a scan of anything else is ignored.
-    public static let qrPrefix = "relay-join:"
+    /// The QR code holds a link (`relay-chat://join/K7M2QX`) that the Camera app offers to open in Relay.
+    /// The scheme is registered in project.yml; it's distinctive because two apps claiming one scheme
+    /// makes iOS pick either.
+    public static let linkScheme = "relay-chat"
+    public static let linkPrefix = "\(linkScheme)://join/"
+    /// Older QR codes held this prefix and the code.
+    static let legacyPrefix = "relay-join:"
+
+    public static func link(for code: String) -> String {
+        linkPrefix + code
+    }
+
+    /// The code in a link Relay was asked to open; nil for any other link.
+    public static func parseLink(_ link: String) -> String? {
+        guard link.lowercased().hasPrefix(linkPrefix) else { return nil }
+        return parse(String(link.dropFirst(linkPrefix.count)))
+    }
 
     public static func generate<Generator: RandomNumberGenerator>(using generator: inout Generator) -> String {
         String((0..<length).map { _ in alphabet[Int.random(in: alphabet.indices, using: &generator)] })
@@ -93,9 +108,11 @@ public enum JoinCode {
         return generate(using: &generator)
     }
 
-    /// The code in typed or scanned text: case, spaces and dashes are forgiven; nil when it can't be one.
+    /// The code in typed or scanned text, including a pasted or scanned link: case, spaces and dashes are
+    /// forgiven; nil when it can't be one.
     public static func parse(_ text: String) -> String? {
-        let body = text.hasPrefix(qrPrefix) ? String(text.dropFirst(qrPrefix.count)) : text
+        if let code = parseLink(text) { return code }
+        let body = text.hasPrefix(legacyPrefix) ? String(text.dropFirst(legacyPrefix.count)) : text
         let code = body.uppercased().filter { !$0.isWhitespace && $0 != "-" }
         guard code.count == length, code.allSatisfy(alphabet.contains) else { return nil }
         return code

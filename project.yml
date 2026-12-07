@@ -58,6 +58,10 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSupportsIndirectInputEvents: true
+        # Join links in hosts' QR codes; keep in sync with JoinCode.linkScheme.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.seachels.relay.join
+            CFBundleURLSchemes: [relay-chat]
         NSMicrophoneUsageDescription: Relay listens only while the mic is on, so it can transcribe and translate the conversation. Audio never leaves this phone.
         NSSpeechRecognitionUsageDescription: Relay turns speech into text on this phone so it can be translated. Nothing is sent to a server.
         NSLocalNetworkUsageDescription: Relay links phones in the same room directly, with encryption, so each person's messages reach the others. Nothing goes through the internet.

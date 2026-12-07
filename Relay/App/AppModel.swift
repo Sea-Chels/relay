@@ -15,6 +15,8 @@ final class AppModel {
     private(set) var conversation = Conversation(createdAt: .now)
     private(set) var failedTranslations: Set<TranslationKey> = []
     private(set) var notice: String?
+    /// A join code from a scanned link, waiting for the sharing screen (see `LinkedJoin`).
+    private(set) var linkedJoinCode: String?
     let readiness = ReadinessModel()
     let listener = ListeningController()
     let link = PeerLink()
@@ -203,6 +205,29 @@ final class AppModel {
     func hostSharedConversation() async {
         await startNewConversation()
         link.host()
+    }
+
+    /// False for anything that isn't a Relay join link. A newer link replaces one still waiting.
+    func openLink(_ url: URL) -> Bool {
+        guard let code = JoinCode.parseLink(url.absoluteString) else { return false }
+        linkedJoinCode = code
+        return true
+    }
+
+    /// Called by the sharing screen whenever something a waiting link depends on changes.
+    func settleLinkedJoin() {
+        let decision = LinkedJoin.decide(code: linkedJoinCode, hasName: !settings.name.isEmpty, alone: link.role == .alone)
+        switch decision {
+        case .wait: return
+        case .join(let code): joinSharedConversation(code: code)
+        case .refuse: notice = "Leave this shared conversation before joining another."
+        }
+        linkedJoinCode = nil
+    }
+
+    /// Closing the sharing screen drops a link still waiting, so it can't join later on its own.
+    func forgetLinkedJoin() {
+        linkedJoinCode = nil
     }
 
     func joinSharedConversation(code: String) {

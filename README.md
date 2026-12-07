@@ -26,9 +26,9 @@ If a seat picks a language that isn't downloaded yet, that half says so in its o
 
 ### Several phones, one conversation
 
-For groups, each person can use their own phone. One phone taps the people button and shows a QR code (with a six-letter code underneath for typing); the others scan it. Each phone then listens only for its owner, in their language, tags their messages with the name set in Settings, and shows everyone's messages translated into its owner's language. When one voice reaches two phones, the quieter copy is hidden on every phone (`CrossTalk`).
+For groups, each person can use their own phone. One phone taps the people button and shows a QR code (with a six-letter code underneath for typing); the others scan it, either from Relay's own Join screen or with the iPhone Camera app, which offers to open it in Relay and goes straight to joining. The host still lets each person in. Each phone then listens only for its owner, in their language, tags their messages with the name set in Settings, and shows everyone's messages translated into its owner's language. When one voice reaches two phones, the quieter copy is hidden on every phone (`CrossTalk`).
 
-To try it with the simulator, which can't recognize speech: launch the phone with `-debugHost`, read the code from its `link` log, then launch the simulator with `-debugJoin CODE -debugSay "some text"`. Two simulators on one Mac can't reach each other; use a phone and a simulator.
+To try it with the simulator, which can't recognize speech: launch the phone with `-debugHost`, read the code from its `link` log, then launch the simulator with `-debugJoin CODE -debugSay "some text"` (or `-debugOpenLink relay-chat://join/CODE` to join the way a Camera scan does). Two simulators on one Mac can't reach each other; use a phone and a simulator.
 
 ## Requirements
 
@@ -98,8 +98,10 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   PeerProtocol.swift        what phones send each other; join codes
   CrossTalk.swift           hides the quieter copy when one voice reaches two phones
   GuestList.swift           who's in a shared conversation: join requests, allow, decline
+  LinkedJoin.swift          when a join link opened from the Camera app may join
   PinLock.swift             app PIN rules, wrong-guess waits, kill switches
   Retry.swift               retry-once for work that fails while a system service restarts
+  StartRequest.swift        when a "Start Relay" request from Siri or a control may start the mic
 Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
@@ -109,7 +111,7 @@ Relay/
   Controls/                 the Control Center / Lock Screen control (a small extension)
   Services/                 MicrophoneStream, UtteranceRouter, LanguageStream, SpokenLanguageDetector,
                             Translator, ReadinessModel, ConversationStore, ConversationKeychain,
-                            KeychainItem, Preferences, AppLock, PeerLink
+                            KeychainItem, Preferences, AppLock, PeerLink, SaveQueue, TranslationRunner
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
                             AppLockSettings, LockView

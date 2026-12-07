@@ -33,6 +33,8 @@ struct ShareView: View {
                 .padding(Theme.Spacing.l)
             }
             .background(Theme.Palette.canvas.ignoresSafeArea())
+            .onChange(of: model.linkedJoinCode, initial: true) { model.settleLinkedJoin() }
+            .onChange(of: model.settings.name) { model.settleLinkedJoin() }
             .navigationTitle("Shared conversation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -302,7 +304,7 @@ private struct JoinCodeImage: View {
 
     private static func render(_ code: String) -> CGImage? {
         let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data((JoinCode.qrPrefix + code).utf8)
+        filter.message = Data(JoinCode.link(for: code).utf8)
         filter.correctionLevel = "M"
         guard let output = filter.outputImage else { return nil }
         return CIContext().createCGImage(output, from: output.extent)

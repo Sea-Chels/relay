@@ -85,6 +85,18 @@ import Testing
         #expect(JoinCode.parse("K7M2Q0") == nil)
         #expect(JoinCode.parse("https://example.com") == nil)
     }
+
+    @Test func joinLinksCarryTheCodeAndNothingElseOpensOne() {
+        #expect(JoinCode.link(for: "K7M2QX") == "relay-chat://join/K7M2QX")
+        #expect(JoinCode.parseLink("relay-chat://join/K7M2QX") == "K7M2QX")
+        #expect(JoinCode.parseLink("RELAY-CHAT://JOIN/k7m2qx") == "K7M2QX", "schemes and hosts ignore case")
+        #expect(JoinCode.parse("relay-chat://join/K7M2QX") == "K7M2QX", "scanned or pasted links parse too")
+        #expect(JoinCode.parseLink("K7M2QX") == nil, "a bare code isn't a link")
+        #expect(JoinCode.parseLink("relay-chat://join/K7M2Q") == nil)
+        #expect(JoinCode.parseLink("relay-chat://other/K7M2QX") == nil)
+        #expect(JoinCode.parseLink("relay-chat://join/K7M2QX/extra") == nil)
+        #expect(JoinCode.parseLink("https://example.com/relay-chat://join/K7M2QX") == nil)
+    }
 }
 
 @Suite struct CrossTalkTests {
