@@ -67,6 +67,8 @@ final class PeerLink: NSObject {
     /// Hosts this guest has an invitation out to, by link ID. A second invitation while one is pending
     /// makes Multipeer drop both.
     @ObservationIgnored private var inviting: Set<String> = []
+    /// Guest only: invitations to ask again after a failed connection attempt, by link ID.
+    @ObservationIgnored private var retries: [String: Task<Void, Never>] = [:]
     /// Peers connected right now, by link ID, whether or not they've been let in.
     private var connected: [String: MCPeerID] = [:]
     /// Who's in: a guest's host, or the guests a host's owner allowed, plus a host's pending requests.
@@ -153,6 +155,8 @@ final class PeerLink: NSObject {
     func leave() {
         joinDeadline?.cancel()
         joinDeadline = nil
+        for retry in retries.values { retry.cancel() }
+        retries = [:]
         admission.withLock { $0 = nil }
         advertiser?.stopAdvertisingPeer()
         advertiser = nil
@@ -221,8 +225,11 @@ final class PeerLink: NSObject {
     private func peerDisconnected(_ peer: MCPeerID) {
         if inviting.remove(peer.displayName) != nil, case .joining = role {
             Diagnostics.link.info("connection attempt failed, asking again")
-            Task {
+            retries[peer.displayName]?.cancel()
+            retries[peer.displayName] = Task {
                 try? await Task.sleep(for: Self.retryPause)
+                guard !Task.isCancelled else { return }
+                retries[peer.displayName] = nil
                 found(peer)
             }
             return
