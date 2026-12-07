@@ -60,7 +60,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
 | Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
 | App switcher | The screen is covered whenever the app isn't frontmost. |
 | Erase | Settings → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
-| App PIN (optional) | A 6-digit PIN asked for whenever Relay opens, stored only as a salted PBKDF2 hash (300,000 rounds) in the Keychain, this device only. Waits grow after the fifth wrong guess (30 s up to 15 min), and guesses are checked one at a time. |
+| App PIN (optional) | A 6-digit PIN asked for whenever Relay opens, stored only as a salted PBKDF2 hash (300,000 rounds) in the Keychain, this device only. Waits grow after the fifth wrong guess (30 s up to 15 min) and run on time since the phone started, so changing the clock doesn't skip them. Each guess is counted before it's checked, so quitting Relay mid-check doesn't skip one either. |
 | Kill switches (optional) | **Erase code:** a second PIN that erases every conversation and its key, then opens Relay normally; it works once and then disappears from Settings. **Erase after 10 wrong PINs.** Neither is ever logged. |
 | Keyboards | Only Apple's keyboards work in Relay; third-party keyboards with "full access" could send what's typed to their makers. |
 | Shared conversations | Phones connect directly over Wi-Fi or Bluetooth (MultipeerConnectivity, `encryptionPreference = .required`); nothing goes through a server. Nearby devices see only random IDs that change every launch (instance name, host name, and peer ID; checked with `dns-sd`), never a person's or phone's name, and only while the host's code is on screen. A guest connects only by presenting that code, then waits until the host's owner taps Allow, so even someone who catches the code over the air gets nothing without the host's say-so. Names and messages travel only inside the encrypted session, never in the invitation. Each phone keeps its own copy, sealed with its own key and deleted on its own schedule; leaving doesn't erase what others kept. |
@@ -73,6 +73,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
 - **That Relay is in use nearby.** While a code is showing, nearby devices on the same network can see that someone is running Relay, though not who.
 - **Apple.** The App Store ties the app to your Apple ID, and Apple sees which language packs the phone downloaded. Apple never sees what was said.
 - **An unlocked phone in someone else's hands.** Without the optional PIN, Relay opens for anyone who can open your phone.
+- **Forensic tools on an unlocked phone.** The PIN locks Relay's screen; it doesn't encrypt the files. The files' key is protected by the phone's own passcode, so someone who can extract data from your phone while it's unlocked could read saved conversations without knowing the PIN. A 6-digit PIN would be too short to protect files on its own anyway: tried offline, it falls in about two days. If that's a risk for you, use a short retention period or erase conversations when you're done.
 
 ## Project layout
 
