@@ -181,7 +181,15 @@ final class ListeningController {
             let decided: Hypothesis? = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
             case .heard(let hypothesis): hypothesis
             case .wordless(let language):
-                await Self.recoverFiller(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
+                await Self.whisperReading(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
+                    .map { Hypothesis(language: language, text: $0, confidence: nil) }
+            case .weak(let reading):
+                WhisperFallback.better(
+                    of: reading,
+                    and: await Self.whisperReading(
+                        detectorLoad, samples: samples, language: reading.language, speechSeconds: speechSeconds
+                    )
+                )
             case .nothing: nil
             }
             let contour = await rise
@@ -246,20 +254,20 @@ final class ListeningController {
         }
     }
 
-    /// The sound was clearly `language` but its recognizer wrote nothing: ask Whisper for the words.
-    private static func recoverFiller(
+    /// The sound was clearly `language` but its recognizer wrote nothing or a fragment: ask Whisper for the words.
+    private static func whisperReading(
         _ detectorLoad: Task<SpokenLanguageDetector?, Never>?, samples: [Float], language: LanguageID,
         speechSeconds: TimeInterval
-    ) async -> Hypothesis? {
+    ) async -> String? {
         guard let detector = await detectorLoad?.value,
               let reading = try? await detector.transcribe(samples, as: language)
         else { return nil }
-        let text = FillerRecovery.accept(reading, speechSeconds: speechSeconds)
+        let text = WhisperFallback.accept(reading, speechSeconds: speechSeconds)
         Diagnostics.speech.info("""
-            filler in \(language.rawValue): \(text == nil ? "rejected" : "recovered \(text?.count ?? 0) chars"), \
+            whisper fallback in \(language.rawValue): \(text == nil ? "rejected" : "\(text?.count ?? 0) chars"), \
             no-speech \(reading.noSpeechProbability, format: .fixed(precision: 2)), \
             log-prob \(reading.averageLogProbability, format: .fixed(precision: 2))
             """)
-        return text.map { Hypothesis(language: language, text: $0, confidence: nil) }
+        return text
     }
 }

@@ -46,7 +46,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
 | What | How |
 |---|---|
 | Speech → text | On-device `SpeechAnalyzer`. Audio is never recorded to disk or sent anywhere. |
-| Language detection | Optional on-device Whisper model ([WhisperKit](https://github.com/argmaxinc/WhisperKit), MIT) that tells the seated languages apart by sound and recovers short words like "oh" that the speech models drop. Each utterance's audio stays in memory only. |
+| Language detection | Optional on-device Whisper model ([WhisperKit](https://github.com/argmaxinc/WhisperKit), MIT) that tells the seated languages apart by sound and writes out what the speech models drop or only half catch, from a lone "oh" to a sentence heard as one word. Each utterance's audio stays in memory only. |
 | Translation | On-device Apple Translation packs. |
 | Microphone | Open only while the mic orb is on (orange dot = listening). Off whenever the app leaves the screen. |
 | Saved conversations | Each file is sealed with **AES-256-GCM** (CryptoKit). The key lives in the Keychain as `WhenUnlockedThisDeviceOnly`: it never syncs to iCloud, never goes into backups, and can't be read while the phone is locked. |
