@@ -69,11 +69,22 @@ public enum ConversationLayout: String, CaseIterable, Codable, Sendable, Identif
 public struct AppSettings: Codable, Sendable, Equatable {
     public var layout = ConversationLayout.faceToFace
     public var retention = Retention.standard
+    /// What other phones in a conversation call this phone's owner; empty until set. Always stored cleaned
+    /// (see `cleanName`).
+    public var name = ""
+
+    public static let maximumNameLength = 30
 
     public init() {}
 
+    /// Trims, collapses runs of whitespace (a pasted newline would break a one-line tag) and caps the length.
+    public static func cleanName(_ raw: String) -> String {
+        let words = raw.split(whereSeparator: \.isWhitespace)
+        return String(words.joined(separator: " ").prefix(maximumNameLength))
+    }
+
     private enum CodingKeys: String, CodingKey {
-        case layout, retention
+        case layout, retention, name
         /// Earlier versions stored a single "same direction" switch.
         case sameDirection
     }
@@ -86,11 +97,13 @@ public struct AppSettings: Codable, Sendable, Equatable {
             layout = .sideBySide
         }
         retention = (try? container.decodeIfPresent(Retention.self, forKey: .retention)) ?? Retention.standard
+        name = Self.cleanName((try? container.decodeIfPresent(String.self, forKey: .name)) ?? "")
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(layout, forKey: .layout)
         try container.encode(retention, forKey: .retention)
+        try container.encode(name, forKey: .name)
     }
 }

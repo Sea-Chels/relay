@@ -1,0 +1,92 @@
+import Foundation
+
+/// A person in a multi-phone conversation, as their phone introduces them.
+public struct Participant: Codable, Sendable, Equatable {
+    public let name: String
+    public let language: LanguageID
+
+    public init(name: String, language: LanguageID) {
+        self.name = name
+        self.language = language
+    }
+}
+
+/// A message as one phone shares it with the others. Times and level let every phone apply the same
+/// `CrossTalk` rule when several phones heard the same speech.
+public struct SharedUtterance: Codable, Sendable, Equatable {
+    public let id: UUID
+    public let speakerName: String?
+    public let language: LanguageID
+    public let text: String
+    public let start: Date
+    public let end: Date
+    /// See `AudioMath.speechLevel`.
+    public let level: Float
+
+    public init(
+        id: UUID, speakerName: String?, language: LanguageID, text: String, start: Date, end: Date, level: Float
+    ) {
+        self.id = id
+        self.speakerName = speakerName
+        self.language = language
+        self.text = text
+        self.start = start
+        self.end = end
+        self.level = level
+    }
+}
+
+/// Everything phones say to each other. Sent only inside the encrypted session.
+public enum PeerMessage: Codable, Sendable, Equatable {
+    /// Sent on connecting, and again when the name or language changes.
+    case hello(Participant)
+    /// Host to a guest that just joined: the conversation to join, with what was said so far.
+    case conversation(id: UUID, createdAt: Date, history: [SharedUtterance])
+    case utterance(SharedUtterance)
+
+    /// Bumped on any change a phone running an older build couldn't read.
+    public static let version = 1
+
+    private struct Envelope: Codable {
+        let version: Int
+        let message: PeerMessage
+    }
+
+    public func encoded() throws -> Data {
+        try JSONEncoder().encode(Envelope(version: Self.version, message: self))
+    }
+
+    /// Nil for anything unreadable or from a different protocol version: a peer's bad data is dropped,
+    /// never fatal.
+    public static func decode(_ data: Data) -> PeerMessage? {
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data), envelope.version == version
+        else { return nil }
+        return envelope.message
+    }
+}
+
+/// The secret a guest proves they're in the room with: shown by the host as a QR code and as text.
+public enum JoinCode {
+    /// No 0/O or 1/I/L, so it reads aloud and types without mix-ups.
+    public static let alphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+    public static let length = 6
+    /// The QR code holds this prefix and the code, so a scan of anything else is ignored.
+    public static let qrPrefix = "relay-join:"
+
+    public static func generate<Generator: RandomNumberGenerator>(using generator: inout Generator) -> String {
+        String((0..<length).map { _ in alphabet.randomElement(using: &generator)! })
+    }
+
+    public static func generate() -> String {
+        var generator = SystemRandomNumberGenerator()
+        return generate(using: &generator)
+    }
+
+    /// The code in typed or scanned text: case, spaces and dashes are forgiven; nil when it can't be one.
+    public static func parse(_ text: String) -> String? {
+        let body = text.hasPrefix(qrPrefix) ? String(text.dropFirst(qrPrefix.count)) : text
+        let code = body.uppercased().filter { !$0.isWhitespace && $0 != "-" }
+        guard code.count == length, code.allSatisfy(alphabet.contains) else { return nil }
+        return code
+    }
+}

@@ -26,17 +26,20 @@ public struct Utterance: Codable, Sendable, Equatable, Identifiable {
     public let sourceLanguage: LanguageID
     public let sourceText: String
     public let spokenAt: Date
+    /// The name of whoever said it, from their phone's settings; nil when it's unknown or unset.
+    public let speakerName: String?
     public internal(set) var translations: [LanguageID: TranslationResult]
 
     public init(
         id: UUID = UUID(), seat: Seat, sourceLanguage: LanguageID, sourceText: String,
-        spokenAt: Date, translations: [LanguageID: TranslationResult] = [:]
+        spokenAt: Date, speakerName: String? = nil, translations: [LanguageID: TranslationResult] = [:]
     ) {
         self.id = id
         self.seat = seat
         self.sourceLanguage = sourceLanguage
         self.sourceText = sourceText
         self.spokenAt = spokenAt
+        self.speakerName = speakerName
         self.translations = translations
     }
 }
@@ -79,8 +82,24 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
         utterances.reduce(into: []) { if !$0.contains($1.sourceLanguage) { $0.append($1.sourceLanguage) } }
     }
 
+    /// Names are shown only once two or more people have named messages; on a phone used alone, its
+    /// owner's name on every message would be noise.
+    public var showsSpeakerNames: Bool {
+        Set(utterances.compactMap(\.speakerName)).count > 1
+    }
+
+    public func contains(_ id: UUID) -> Bool {
+        utterances.contains { $0.id == id }
+    }
+
+    /// Adds `utterance` in spoken order: messages from other phones can arrive slightly out of order.
     public mutating func append(_ utterance: Utterance) {
-        utterances.append(utterance)
+        let index = utterances.lastIndex { $0.spokenAt <= utterance.spokenAt }.map { $0 + 1 } ?? 0
+        utterances.insert(utterance, at: index)
+    }
+
+    public mutating func remove(_ ids: Set<UUID>) {
+        utterances.removeAll { ids.contains($0.id) }
     }
 
     /// Returns false when the utterance no longer exists (e.g. the conversation was replaced mid-flight).
@@ -108,7 +127,8 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
 
     /// The conversation as one reader sees it: everything in their language when available.
     public func transcript(for reader: LanguageID, failed: Set<TranslationKey>) -> [TranscriptLine] {
-        utterances.map { utterance in
+        let names = showsSpeakerNames
+        return utterances.map { utterance in
             let kind: TranscriptLine.Kind
             let text: String
             if utterance.sourceLanguage == reader {
@@ -122,7 +142,8 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
             }
             return TranscriptLine(
                 id: utterance.id, seat: utterance.seat, text: text,
-                sourceText: kind == .original ? nil : utterance.sourceText, kind: kind
+                sourceText: kind == .original ? nil : utterance.sourceText, kind: kind,
+                speakerName: names ? utterance.speakerName : nil
             )
         }
     }
@@ -142,4 +163,6 @@ public struct TranscriptLine: Sendable, Equatable, Identifiable {
     public let text: String
     public let sourceText: String?
     public let kind: Kind
+    /// Set only when the conversation shows names (see `Conversation.showsSpeakerNames`).
+    public let speakerName: String?
 }

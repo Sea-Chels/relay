@@ -1,0 +1,139 @@
+import Foundation
+import Testing
+@testable import RelayCore
+
+@Suite struct NameTests {
+    @Test func namesAreCleaned() {
+        #expect(AppSettings.cleanName("  Chel \n Smith ") == "Chel Smith")
+        #expect(AppSettings.cleanName(String(repeating: "a", count: 50)).count == AppSettings.maximumNameLength)
+        #expect(AppSettings.cleanName("   ") == "")
+    }
+
+    @Test func nameRoundTripsAndOldSettingsDecode() throws {
+        var settings = AppSettings()
+        settings.name = "Aaron"
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).name == "Aaron")
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"retention":"forever"}"#.utf8)).name == "")
+    }
+
+    private func line(_ name: String?, at seconds: TimeInterval = 0) -> Utterance {
+        Utterance(seat: .near, sourceLanguage: .english, sourceText: "x",
+                  spokenAt: Date(timeIntervalSince1970: seconds), speakerName: name)
+    }
+
+    @Test func namesShowOnlyWithTwoOrMorePeople() {
+        let alone = Conversation(createdAt: .now, utterances: [line("Chel"), line("Chel"), line(nil)])
+        #expect(!alone.showsSpeakerNames)
+        #expect(alone.transcript(for: .english, failed: []).allSatisfy { $0.speakerName == nil })
+
+        let together = Conversation(createdAt: .now, utterances: [line("Chel"), line("Aaron")])
+        #expect(together.transcript(for: .english, failed: []).map(\.speakerName) == ["Chel", "Aaron"])
+    }
+
+    @Test func lateArrivalsSlotInBySpokenTime() {
+        var conversation = Conversation(createdAt: .now)
+        conversation.append(line("Chel", at: 10))
+        conversation.append(line("Chel", at: 30))
+        conversation.append(line("Aaron", at: 20))
+        #expect(conversation.utterances.map(\.spokenAt.timeIntervalSince1970) == [10, 20, 30])
+        conversation.remove([conversation.utterances[1].id])
+        #expect(conversation.utterances.map(\.speakerName) == ["Chel", "Chel"])
+    }
+
+    @Test func messagesSavedBeforeNamesDecode() throws {
+        let saved = try JSONEncoder().encode(line(nil))
+        #expect(try JSONDecoder().decode(Utterance.self, from: saved).speakerName == nil)
+    }
+}
+
+@Suite struct PeerProtocolTests {
+    private let shared = SharedUtterance(
+        id: UUID(), speakerName: "Aaron", language: .korean, text: "안녕하세요",
+        start: Date(timeIntervalSince1970: 100), end: Date(timeIntervalSince1970: 102), level: -24
+    )
+
+    @Test func messagesRoundTrip() throws {
+        for message in [
+            PeerMessage.hello(Participant(name: "Chel", language: .english)),
+            .conversation(id: UUID(), createdAt: Date(timeIntervalSince1970: 5), history: [shared]),
+            .utterance(shared),
+        ] {
+            #expect(PeerMessage.decode(try message.encoded()) == message)
+        }
+    }
+
+    @Test func garbageAndOtherVersionsAreDropped() throws {
+        #expect(PeerMessage.decode(Data("nope".utf8)) == nil)
+        let json = String(decoding: try PeerMessage.hello(Participant(name: "A", language: .english)).encoded(), as: UTF8.self)
+        let future = json.replacingOccurrences(of: #""version":\#(PeerMessage.version)"#, with: #""version":99"#)
+        #expect(future != json)
+        #expect(PeerMessage.decode(Data(future.utf8)) == nil)
+    }
+
+    @Test func joinCodesAreReadableAndParseForgivingly() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<50 {
+            let code = JoinCode.generate(using: &generator)
+            #expect(code.count == JoinCode.length && JoinCode.parse(code) == code)
+            #expect(!code.contains { "0O1IL".contains($0) })
+        }
+        #expect(JoinCode.parse("relay-join:K7M2QX") == "K7M2QX")
+        #expect(JoinCode.parse(" k7m-2qx ") == "K7M2QX")
+        #expect(JoinCode.parse("K7M2Q") == nil)
+        #expect(JoinCode.parse("K7M2Q0") == nil)
+        #expect(JoinCode.parse("https://example.com") == nil)
+    }
+}
+
+@Suite struct CrossTalkTests {
+    private func heard(_ phone: String, _ start: TimeInterval, _ end: TimeInterval, level: Float) -> CrossTalk.Heard {
+        CrossTalk.Heard(id: UUID(), phone: phone, start: Date(timeIntervalSince1970: start),
+                        end: Date(timeIntervalSince1970: end), level: level)
+    }
+
+    @Test func quieterCopyOfTheSameSpeechIsHidden() {
+        let mine = heard("chel", 10, 13, level: -20)
+        let overheard = heard("aaron", 10.2, 13.1, level: -34)
+        #expect(CrossTalk.duplicates(in: [overheard, mine]) == [overheard.id])
+    }
+
+    /// Two people talking at once, each into their own phone: similar levels, so both stay.
+    @Test func similarLevelsKeepBoth() {
+        #expect(CrossTalk.duplicates(in: [heard("chel", 10, 13, level: -20), heard("aaron", 11, 14, level: -23)]).isEmpty)
+    }
+
+    @Test func separateTurnsAndSamePhoneAreNeverDuplicates() {
+        let turns = [heard("chel", 10, 13, level: -20), heard("aaron", 13.5, 16, level: -40)]
+        #expect(CrossTalk.duplicates(in: turns).isEmpty)
+        let samePhone = [heard("chel", 10, 13, level: -20), heard("chel", 12, 15, level: -40)]
+        #expect(CrossTalk.duplicates(in: samePhone).isEmpty)
+    }
+
+    @Test func briefOverlapAtATurnChangeIsNotACopy() {
+        #expect(CrossTalk.duplicates(in: [heard("chel", 10, 13, level: -20), heard("aaron", 12.8, 16, level: -38)]).isEmpty)
+    }
+
+    @Test func threePhonesKeepOnlyTheLoudest() {
+        let speaker = heard("min", 5, 8, level: -18)
+        let near = heard("chel", 5.1, 8, level: -30)
+        let far = heard("aaron", 5, 7.9, level: -40)
+        #expect(CrossTalk.duplicates(in: [far, near, speaker]) == [near.id, far.id])
+    }
+}
+
+@Suite struct SpeechLevelTests {
+    @Test func silencePaddingDoesNotLowerTheLevel() {
+        let talk = (0..<16_000).map { Float(sin(Double($0) * 0.1)) * 0.1 }
+        let padded = [Float](repeating: 0, count: 16_000) + talk + [Float](repeating: 0, count: 16_000)
+        let level = AudioMath.speechLevel(of: padded, sampleRate: 16_000)
+        #expect(abs(level - AudioMath.speechLevel(of: talk, sampleRate: 16_000)) < 0.5)
+        #expect(level > AudioMath.rmsDecibels(of: padded) + 3)
+    }
+
+    @Test func fartherIsQuieter() {
+        let near = (0..<8_000).map { Float(sin(Double($0) * 0.1)) * 0.2 }
+        let far = near.map { $0 * 0.1 }
+        let difference = AudioMath.speechLevel(of: near, sampleRate: 16_000) - AudioMath.speechLevel(of: far, sampleRate: 16_000)
+        #expect(abs(difference - 20) < 0.1)
+    }
+}

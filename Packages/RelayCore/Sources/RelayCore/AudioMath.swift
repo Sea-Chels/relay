@@ -17,4 +17,16 @@ public enum AudioMath {
         guard meanSquare > 0 else { return silenceDecibels }
         return max(silenceDecibels, 10 * log10(meanSquare))
     }
+
+    /// How loud the talking in a message was, in dBFS: the 90th percentile of 30 ms frame levels. Unlike
+    /// the overall RMS it ignores the silence padding a message carries, so two phones' readings of the
+    /// same speech compare by distance from the speaker alone.
+    public static func speechLevel(of samples: [Float], sampleRate: Double) -> Float {
+        let frame = max(1, Int(0.03 * sampleRate))
+        guard samples.count >= frame else { return rmsDecibels(of: samples) }
+        let levels = stride(from: 0, through: samples.count - frame, by: frame)
+            .map { rmsDecibels(of: samples[$0..<($0 + frame)]) }
+            .sorted()
+        return levels[min(levels.count - 1, Int(Double(levels.count) * 0.9))]
+    }
 }
