@@ -50,6 +50,7 @@ final class AppModel {
             notice = "Couldn't open saved conversations: \(error.localizedDescription)"
         }
         await readiness.refresh(for: seatLanguages.all)
+        listener.prepareDetector()
         scheduleTranslations()
     }
 

@@ -36,7 +36,7 @@ final class ListeningController {
         run += 1
         let run = run
         let unique = languages.reduce(into: [LanguageID]()) { if !$0.contains($1) { $0.append($1) } }
-        loadDetectorIfInstalled()
+        prepareDetector()
         let previous = lifecycle
         lifecycle = Task {
             await previous?.value
@@ -80,7 +80,9 @@ final class ListeningController {
         start(languages: languages)
     }
 
-    private func loadDetectorIfInstalled() {
+    /// Starts loading the spoken-language model if it's installed and not loaded yet. Called at launch too,
+    /// because loading takes seconds and competes with the recognizers for the Neural Engine.
+    func prepareDetector() {
         guard detectorLoad == nil, SpokenLanguageDetector.isInstalled() else { return }
         detectorLoad = Task {
             let began = ContinuousClock.now
