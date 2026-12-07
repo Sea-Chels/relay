@@ -3,7 +3,7 @@ import Observation
 import RelayCore
 
 /// Open-mic listening. One long-lived recognizer per seated language hears every utterance, Whisper
-/// (when downloaded) votes on the language from the sound, and `LanguageResolver` decides.
+/// votes on the language from the sound, and `LanguageResolver` decides.
 @MainActor
 @Observable
 final class ListeningController {
@@ -41,6 +41,8 @@ final class ListeningController {
     @ObservationIgnored private var run = 0
     /// Runs up to this one were discarded: what they heard is dropped instead of handed on.
     @ObservationIgnored private var discardedRun = 0
+    /// The languages of the latest start, for restarting on a new audio route.
+    @ObservationIgnored private var languages: [LanguageID] = []
     /// When the mic started, so the router's seconds-since-start become wall-clock times other phones share.
     @ObservationIgnored private var listeningSince = Date.now
 
@@ -50,6 +52,7 @@ final class ListeningController {
         run += 1
         let run = run
         let unique = languages.reduce(into: [LanguageID]()) { if !$0.contains($1) { $0.append($1) } }
+        self.languages = unique
         prepareDetector()
         let previous = lifecycle
         lifecycle = Task {
@@ -138,7 +141,23 @@ final class ListeningController {
             }
         }
         listeningSince = .now
+        microphone.onLost = { [weak self] loss in self?.lost(loss, in: run) }
         try microphone.start(into: router, format: format)
+    }
+
+    /// The mic stopped under a running session. After an interruption it stays off until the user turns
+    /// it back on: Relay never reopens the mic by itself. A new route just needs the engine rebuilt.
+    private func lost(_ loss: MicrophoneStream.Loss, in run: Int) {
+        guard run == self.run, state != .off else { return }
+        switch loss {
+        case .interrupted:
+            Diagnostics.speech.info("audio interrupted; stopped listening")
+            stop()
+            onError?("Listening stopped for a call or another app. Tap the mic to listen again.")
+        case .routeChanged:
+            Diagnostics.speech.info("audio route changed; restarting")
+            restart(languages: languages)
+        }
     }
 
     /// Stopping finishes what was heard: the sentence in progress is closed, and every heard sentence is

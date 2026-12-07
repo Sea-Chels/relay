@@ -1,4 +1,5 @@
 #if DEBUG
+import AVFoundation
 import Foundation
 import RelayCore
 
@@ -11,6 +12,9 @@ extension AppModel {
     ///
     /// App lock: `-debugSetPin CODE` and `-debugSetEraseCode CODE` set them and lock the app;
     /// `-debugGuess CODE` (repeatable) enters a code on the lock screen and logs the answer.
+    ///
+    /// Audio: `-debugListen` turns the mic on; `-debugInterrupt` then posts the notice iOS sends when a
+    /// call or Siri takes the mic, and logs the listening state after.
     func runDebugHooks(arguments: [String]) async {
         func value(after flag: String) -> String? {
             arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
@@ -52,6 +56,21 @@ extension AppModel {
         }
         if arguments.contains("-debugSetPin") || arguments.contains("-debugSetEraseCode") {
             lock.lock()
+        }
+        if arguments.contains("-debugListen") {
+            toggleListening()
+            for _ in 0..<40 where listener.state != .listening {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            Diagnostics.speech.info("debug listening state \(String(describing: self.listener.state), privacy: .public)")
+        }
+        if arguments.contains("-debugInterrupt") {
+            NotificationCenter.default.post(
+                name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(),
+                userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue]
+            )
+            try? await Task.sleep(for: .seconds(1))
+            Diagnostics.speech.info("debug after interruption: \(String(describing: self.listener.state), privacy: .public), notice \(self.notice ?? "none", privacy: .public)")
         }
         for guess in values(after: "-debugGuess") {
             let answer = await lock.unlock(with: guess)
