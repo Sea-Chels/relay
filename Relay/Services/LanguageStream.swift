@@ -28,8 +28,9 @@ final class LanguageStream {
     private var results: Task<Void, Never>?
 
     /// After `finalize(through:)` returns, results may still be in flight on the stream; wait this long at most.
-    private static let resultArrivalTimeout: Duration = .milliseconds(600)
-    private static let resultArrivalPoll: Duration = .milliseconds(20)
+    /// On device, results land within a few milliseconds of `finalize` returning; this only covers a slow hand-off.
+    private static let resultArrivalTimeout: Duration = .milliseconds(150)
+    private static let resultArrivalPoll: Duration = .milliseconds(10)
     nonisolated static let timescale: CMTimeScale = 48_000
 
     private init(
@@ -92,7 +93,9 @@ final class LanguageStream {
             """)
         finals.removeAll { $0.start < end }
         let text = pieces.reduce(into: AttributedString()) { $0 += $1.text }
-        return Hypothesis(language: language, text: String(text.characters), confidence: Self.meanConfidence(of: text))
+        return Hypothesis(
+            language: language, text: TranscriptText.tidy(String(text.characters)), confidence: Self.meanConfidence(of: text)
+        )
     }
 
     func stop() async {

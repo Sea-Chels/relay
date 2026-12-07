@@ -91,7 +91,7 @@ public enum LanguageResolver {
             + weights.script * hypothesis.language.info.script.share(in: hypothesis.text)
     }
 
-    /// The most believable non-empty reading of `speechSeconds` of speech, or nil when none clears the noise bar.
+    /// The most believable reading that contains actual words of `speechSeconds` of speech, or nil when none clears the noise bar.
     public static func resolve(
         _ hypotheses: [Hypothesis],
         speechSeconds: TimeInterval,
@@ -99,7 +99,7 @@ public enum LanguageResolver {
         weights: Weights = Weights()
     ) -> Hypothesis? {
         let scored = hypotheses
-            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .filter { TranscriptText.hasWords($0.text) }
             .map { (hypothesis: $0, score: score($0, speechSeconds: speechSeconds, weights: weights)) }
         guard let leader = scored.max(by: { $0.score < $1.score }), leader.score >= weights.minimumScore else {
             return nil

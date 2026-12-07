@@ -221,3 +221,34 @@ private func feed(
         #expect(abs(timeline.nextStart - 1.501) < 1e-9)
     }
 }
+
+@Suite struct TranscriptTextTests {
+    @Test func removesEllipsesLeftByDroppedFillers() {
+        #expect(TranscriptText.tidy("… I think so") == "I think so")
+        #expect(TranscriptText.tidy("So... yeah, that works") == "So yeah, that works")
+        #expect(TranscriptText.tidy("Well … okay") == "Well okay")
+    }
+
+    @Test func collapsesStrayCommas() {
+        #expect(TranscriptText.tidy(", , that's funny") == "that's funny")
+        #expect(TranscriptText.tidy("Right , , so then") == "Right, so then")
+    }
+
+    @Test func leavesCleanTextAlone() {
+        #expect(TranscriptText.tidy("Where is the station?") == "Where is the station?")
+        #expect(TranscriptText.tidy("커피 두 잔 주세요.") == "커피 두 잔 주세요.")
+        #expect(TranscriptText.tidy("你好，我想要咖啡。") == "你好，我想要咖啡。")
+    }
+
+    @Test func laughterLeftoversHaveNoWords() {
+        #expect(!TranscriptText.hasWords(TranscriptText.tidy("…")))
+        #expect(!TranscriptText.hasWords(", ."))
+        #expect(TranscriptText.hasWords("Oh"))
+        #expect(TranscriptText.hasWords("네"))
+    }
+
+    @Test func resolverIgnoresLaughterOnlyReadings() {
+        let laugh = Hypothesis(language: .korean, text: "…", confidence: 0.88)
+        #expect(LanguageResolver.resolve([laugh], speechSeconds: 2.7) == nil)
+    }
+}
