@@ -29,6 +29,7 @@ import Testing
         let settings = AppSettings()
         #expect(settings.layout == .faceToFace)
         #expect(settings.retention == .fourteenDays)
+        #expect(settings.readAloud.isEmpty)
     }
 
     @Test func oldSameDirectionSwitchCarriesOver() throws {
@@ -47,6 +48,7 @@ import Testing
         var settings = AppSettings()
         settings.layout = .singleChat
         settings.retention = .forever
+        settings.readAloud = [.near]
         let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(decoded == settings)
     }

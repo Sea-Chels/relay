@@ -23,6 +23,10 @@ final class ListeningController {
     }
 
     @ObservationIgnored var onUtterance: ((Heard) -> Void)?
+    /// Set while Relay itself is speaking, so its voice isn't heard as a new message.
+    @ObservationIgnored var isDeafened = false {
+        didSet { router?.setDeafened(isDeafened) }
+    }
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()
@@ -132,6 +136,7 @@ final class ListeningController {
         let router = UtteranceRouter(sinks: sinks, recorder: recorder)
         streams = opened
         self.router = router
+        router.setDeafened(isDeafened)
         let run = run
         // When this run's mic starts, so the router's seconds-since-start become wall-clock times other
         // phones share. Kept per run: an old run's sentences still finish after a new one has started.

@@ -10,6 +10,20 @@ private func feed(
 }
 
 @Suite struct VoiceActivityDetectorTests {
+    @Test func cuttingOffEndsSpeechButKeepsTheRoomsNoiseFloor() {
+        var vad = VoiceActivityDetector()
+        _ = feed(&vad, level: -50, seconds: 3)
+        let floor = vad.noiseFloor
+        #expect(feed(&vad, level: -20, seconds: 0.5) == [.started])
+        let cut = vad.cutOff()
+        #expect(cut && !vad.isSpeaking)
+        #expect(abs(vad.noiseFloor - floor) < 3, "speech barely moves the floor, and cutting off doesn't reset it")
+        let cutAgain = vad.cutOff()
+        #expect(!cutAgain, "nothing left to cut off")
+        #expect(feed(&vad, level: -50, seconds: 1).isEmpty, "the room's own noise doesn't start speech afterward")
+        #expect(feed(&vad, level: -20, seconds: 0.5) == [.started])
+    }
+
     @Test func speechOverQuietRoomIsOneUtterance() {
         var vad = VoiceActivityDetector()
         #expect(feed(&vad, level: -65, seconds: 1).isEmpty)

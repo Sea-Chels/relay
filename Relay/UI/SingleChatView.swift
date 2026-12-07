@@ -16,11 +16,13 @@ struct SingleChatView: View {
             HStack(spacing: Theme.Spacing.s) {
                 if !model.link.isLinked {
                     LanguagePicker(seat: .far, selection: languages.far) { model.setLanguage($0, for: .far) }
+                    ReadAloudToggle(seat: .far)
                     Image(systemName: "arrow.left.arrow.right")
                         .foregroundStyle(Theme.Palette.muted)
                         .accessibilityHidden(true)
                 }
                 LanguagePicker(seat: .near, selection: languages.near) { model.setLanguage($0, for: .near) }
+                ReadAloudToggle(seat: .near)
             }
             .frame(maxWidth: .infinity)
             ForEach(awaiting, id: \.self) { language in

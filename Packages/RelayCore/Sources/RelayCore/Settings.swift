@@ -72,6 +72,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// What other phones in a conversation call this phone's owner; empty until set. Always stored cleaned
     /// (see `cleanName`).
     public var name = ""
+    /// Seats whose reader hears translations into their language read aloud. Off for both by default.
+    public var readAloud: Set<Seat> = []
 
     public static let maximumNameLength = 30
 
@@ -90,7 +92,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case layout, retention, name
+        case layout, retention, name, readAloud
         /// Earlier versions stored a single "same direction" switch.
         case sameDirection
     }
@@ -104,6 +106,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         }
         retention = (try? container.decodeIfPresent(Retention.self, forKey: .retention)) ?? Retention.standard
         name = Self.cleanName((try? container.decodeIfPresent(String.self, forKey: .name)) ?? "")
+        readAloud = (try? container.decodeIfPresent(Set<Seat>.self, forKey: .readAloud)) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -111,5 +114,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
         try container.encode(layout, forKey: .layout)
         try container.encode(retention, forKey: .retention)
         try container.encode(name, forKey: .name)
+        try container.encode(readAloud, forKey: .readAloud)
     }
 }

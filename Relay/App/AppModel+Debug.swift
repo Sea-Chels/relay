@@ -20,6 +20,10 @@ extension AppModel {
     /// `-debugGuess`, so a PIN makes it wait); the listening state is logged after the guesses.
     /// `-debugRemovePin` turns the PIN off at the end.
     ///
+    /// Read aloud: with `-debugListen`, `-debugReadAloud TEXT` adds TEXT as this phone's message with
+    /// read-aloud on for the far seat, then logs how many messages the mic heard while its translation
+    /// was read. `-debugNoDeafen` lets the mic hear Relay's voice, to show what the deafening prevents.
+    ///
     /// Screens: `-debugFinishWelcome` marks the first-launch welcome done. Elsewhere, `-debugShowShare`
     /// opens sharing, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
     /// opens a link as the Camera app would.
@@ -70,11 +74,31 @@ extension AppModel {
             for _ in 0..<40 where listener.state != .listening {
                 try? await Task.sleep(for: .milliseconds(250))
             }
-            Diagnostics.speech.info("debug listening state \(String(describing: self.listener.state), privacy: .public)")
+            let report = readiness.report
+            let missing = report.requirements.filter { report.status(of: $0) != .ready }.map { String(describing: $0) }
+            Diagnostics.speech.info("""
+                debug listening state \(String(describing: self.listener.state), privacy: .public); \
+                not ready: \(missing.joined(separator: ", "), privacy: .public)
+                """)
         }
         if arguments.contains("-debugRequestListen") {
             requestListening()
             Diagnostics.speech.info("debug requested listening; state \(String(describing: self.listener.state), privacy: .public)")
+        }
+        if let text = value(after: "-debugReadAloud") {
+            if arguments.contains("-debugNoDeafen") { narrator.speaker.onSpeakingChanged = nil }
+            let wasOn = settings.readAloud.contains(.far)
+            setReadAloud(true, for: .far)
+            let count = conversation.utterances.count
+            let end = Date.now
+            heard(ListeningController.Heard(
+                hypothesis: Hypothesis(language: seatLanguages.near, text: text, confidence: nil),
+                start: end.addingTimeInterval(-2), end: end, level: -25
+            ))
+            try? await Task.sleep(for: .seconds(15))
+            let echoed = conversation.utterances.count - count - 1
+            Diagnostics.speech.info("debug read-aloud: \(echoed) messages heard while reading")
+            if !wasOn { setReadAloud(false, for: .far) }
         }
         if arguments.contains("-debugInterrupt") {
             NotificationCenter.default.post(

@@ -62,12 +62,14 @@ Each step's status is kept up to date here.
 
 ## Phase 2: Easier mid-conversation
 
-### 2.1 Read translations aloud. Status: in progress
+### 2.1 Read translations aloud. Status: built and tested; waiting for OK
 - On-device voices (`AVSpeechSynthesizer`, voices already on the phone) read each translation in the
   listener's language. A per-seat toggle, off by default.
 - The mic ignores what Relay itself is saying, so its own voice is never transcribed. Listening pauses its
   input while speech plays, or the speech's time span is dropped.
-- Respects the silent switch and other audio. Stops when listening stops or the app leaves the screen.
+- Reads only while listening is on, and stops when listening stops or the app leaves the screen. The
+  silent switch can't apply: iOS ignores it while an app records. Read-aloud is an explicit per-seat choice
+  instead, off by default.
 - **Done when:** a spoken translation is never transcribed back as a new message (tested on the phone).
 
 ### 2.2 "Show them" card. Status: not started

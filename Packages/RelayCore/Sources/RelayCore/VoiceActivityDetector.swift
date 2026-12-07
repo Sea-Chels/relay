@@ -66,6 +66,16 @@ public struct VoiceActivityDetector: Sendable {
         return .started
     }
 
+    /// Ends an utterance in progress without waiting for quiet, for when the mic stops being listened
+    /// to. The noise floor is kept, so detection picks up where it was when listening resumes. True when
+    /// an utterance was cut off.
+    public mutating func cutOff() -> Bool {
+        let wasSpeaking = isSpeaking
+        isSpeaking = false
+        (loudFor, quietFor, speakingFor) = (0, 0, 0)
+        return wasSpeaking
+    }
+
     private mutating func adaptFloor(to level: Float, over duration: TimeInterval) {
         let timeConstant = if level < noiseFloor {
             settings.floorFallTime

@@ -24,6 +24,8 @@ To start without opening the app first:
 
 Relay opens already listening, after the PIN if one is set.
 
+Each language button has a speaker toggle next to it: turned on, translations into that language are read aloud as they arrive, with the phone's own on-device voices, while listening is on. The mic skips Relay's own voice, so it's never transcribed as a new message.
+
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 
 ### Several phones, one conversation
@@ -105,6 +107,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   Retry.swift               retry-once for work that fails while a system service restarts
   StartRequest.swift        when a "Start Relay" request from Siri or a control may start the mic
   FirstLaunch.swift         when the two-screen welcome shows
+  ReadAloud.swift           which new translations are read aloud
 Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
@@ -114,10 +117,12 @@ Relay/
   Controls/                 the Control Center / Lock Screen control (a small extension)
   Services/                 MicrophoneStream, UtteranceRouter, LanguageStream, SpokenLanguageDetector,
                             Translator, ReadinessModel, ConversationStore, ConversationKeychain,
-                            KeychainItem, Preferences, AppLock, PeerLink, SaveQueue, TranslationRunner
+                            KeychainItem, Preferences, AppLock, PeerLink, SaveQueue, TranslationRunner,
+                            Speaker
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
-                            RequirementsList, WelcomeView, AppLockSettings, LockView
+                            RequirementsList, WelcomeView, RoundIconButton, AppLockSettings,
+                            LockView
 ```
 
 ## Adding a language

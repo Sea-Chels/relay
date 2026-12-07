@@ -47,17 +47,27 @@ final class UtteranceRouter: Sendable {
     let events: AsyncStream<Event>
     private let emit: AsyncStream<Event>.Continuation
     private let state: Mutex<State>
+    /// While set, mic audio is skipped: Relay is speaking, and its own voice mustn't be transcribed.
+    private let deafened = Atomic<Bool>(false)
 
     init(sinks: [Sink], recorder: UtteranceRecorder) {
         (events, emit) = AsyncStream<Event>.makeStream()
         state = Mutex(State(sinks: sinks, recorder: recorder))
     }
 
+    func setDeafened(_ deafened: Bool) {
+        self.deafened.store(deafened, ordering: .relaxed)
+    }
+
     /// Called from the audio tap for every mic buffer.
     func ingest(_ buffer: AVAudioPCMBuffer) {
         guard buffer.format.sampleRate > 0 else { return }
-        let level = Self.level(of: buffer)
         let duration = Double(buffer.frameLength) / buffer.format.sampleRate
+        if deafened.load(ordering: .relaxed) {
+            skip(duration)
+            return
+        }
+        let level = Self.level(of: buffer)
         let event: Event? = state.withLock { state in
             let time = state.clock
             state.clock += duration
@@ -111,16 +121,24 @@ final class UtteranceRouter: Sendable {
     func finish() {
         let closing: Event? = state.withLock { state in
             guard state.detector.isSpeaking else { return nil }
-            let end = state.clock
-            Diagnostics.audio.info("speech cut off at \(end, format: .fixed(precision: 2))s by stop")
-            return .speechEnded(
-                start: state.utteranceStart, onset: state.speechOnset, speechSeconds: max(0, state.clock - state.speechOnset),
-                finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
-                samples: state.recorder.samples
-            )
+            return state.cutOff(by: "stop")
         }
         if let closing { emit.yield(closing) }
         emit.finish()
+    }
+
+    /// Time passes without listening. A sentence being spoken when Relay began speaking is closed the
+    /// way `finish` closes one.
+    private func skip(_ duration: TimeInterval) {
+        let closing: Event? = state.withLock { state in
+            state.clock += duration
+            _ = state.preroll.drain()
+            guard state.detector.isSpeaking else { return nil }
+            let event = state.cutOff(by: "read-aloud")
+            _ = state.detector.cutOff()
+            return event
+        }
+        if let closing { emit.yield(closing) }
     }
 
     private static func level(of buffer: AVAudioPCMBuffer) -> Float {
@@ -130,6 +148,16 @@ final class UtteranceRouter: Sendable {
 }
 
 private extension UtteranceRouter.State {
+    func cutOff(by cause: String) -> UtteranceRouter.Event {
+        let end = clock
+        Diagnostics.audio.info("speech cut off at \(end, format: .fixed(precision: 2))s by \(cause, privacy: .public)")
+        return .speechEnded(
+            start: utteranceStart, onset: speechOnset, speechSeconds: max(0, clock - speechOnset),
+            finalizeThrough: sinks.map(\.timeline.finalizableThrough),
+            samples: recorder.samples
+        )
+    }
+
     mutating func deliver(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
         recorder.append(buffer)
         for index in sinks.indices {

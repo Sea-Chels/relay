@@ -25,6 +25,7 @@ final class AppModel {
     @ObservationIgnored private let translations = TranslationRunner()
     @ObservationIgnored private var store: ConversationStore?
     @ObservationIgnored private let saves = SaveQueue()
+    @ObservationIgnored let narrator = Narrator()
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var startRequest = StartRequest()
     /// The latest language change's follow-up; a newer change cancels it.
@@ -59,6 +60,7 @@ final class AppModel {
         readiness.onBecameReady = { [weak self] in self?.readinessChanged() }
         lock.onErase = { [weak self] in await self?.eraseEverything() }
         saves.onError = { [weak self] message in self?.notice = message }
+        narrator.speaker.onSpeakingChanged = { [weak self] speaking in self?.listener.isDeafened = speaking }
     }
 
     func launch() async {
@@ -123,6 +125,7 @@ final class AppModel {
             listener.start(languages: activeLanguages)
         } else {
             listener.stop()
+            narrator.stop()
         }
     }
 
@@ -156,6 +159,7 @@ final class AppModel {
 
     func enteredBackground() {
         listener.stop()
+        narrator.stop()
         lock.lock()
     }
 
@@ -330,20 +334,15 @@ final class AppModel {
                     failedTranslations.remove(job.key)
                     guard conversation.record(result, for: job.key) else { return }
                     save()
-                    announceIfNeeded(job, result)
+                    narrator.translated(
+                        job, result, in: conversation, seats: seatLanguages, readAloud: settings.readAloud,
+                        listening: listener.state != .off
+                    )
                 case .failure:
                     failedTranslations.insert(job.key)
                 }
             }
         }
-    }
-
-    /// VoiceOver users hold the near seat, so read out what the other person just said.
-    private func announceIfNeeded(_ job: TranslationJob, _ result: TranslationResult) {
-        guard job.target == seatLanguages.near,
-              conversation.utterances.last(where: { $0.seat == .far })?.id == job.key.utteranceID
-        else { return }
-        Announcer.say(result.text)
     }
 
     // MARK: Settings
@@ -359,6 +358,15 @@ final class AppModel {
         settings.name = cleaned
         saveSettings()
         link.send(.hello(me))
+    }
+
+    func setReadAloud(_ on: Bool, for seat: Seat) {
+        if on { settings.readAloud.insert(seat) } else { settings.readAloud.remove(seat) }
+        saveSettings()
+        let language = seatLanguages[seat]
+        if on, Speaker.voice(for: language) == nil {
+            notice = "This iPhone has no \(language.info.englishName) voice. Add one in Settings → Accessibility → Spoken Content → Voices."
+        }
     }
 
     func setRetention(_ retention: Retention) {

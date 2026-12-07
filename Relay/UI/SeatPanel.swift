@@ -14,8 +14,11 @@ struct SeatPanel: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
-            LanguagePicker(seat: seat, selection: language) { model.setLanguage($0, for: seat) }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                LanguagePicker(seat: seat, selection: language) { model.setLanguage($0, for: seat) }
+                Spacer(minLength: Theme.Spacing.s)
+                ReadAloudToggle(seat: seat)
+            }
             DownloadBanner(language: language)
             transcript
             if seat == .near, let notice = model.notice {
@@ -136,6 +139,24 @@ struct LanguagePicker: View {
         }
         .accessibilityLabel(seat == .near ? "Your language" : "Other person's language")
         .accessibilityValue(selection.info.englishName)
+    }
+}
+
+/// Reading aloud on or off for one seat: translations into its language are spoken as they arrive.
+struct ReadAloudToggle: View {
+    let seat: Seat
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let on = model.settings.readAloud.contains(seat)
+        RoundIconButton(
+            symbol: on ? "speaker.wave.2.fill" : "speaker.slash",
+            label: seat == .near ? "Read translations aloud to you" : "Read translations aloud to the other person",
+            tint: on ? Theme.accent(seat) : Theme.Palette.muted
+        ) {
+            model.setReadAloud(!on, for: seat)
+        }
+        .accessibilityValue(on ? "On" : "Off")
     }
 }
 
