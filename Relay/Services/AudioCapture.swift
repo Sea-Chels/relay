@@ -87,7 +87,9 @@ private final class BufferConverter: @unchecked Sendable {
         )
         guard capacity > 0, let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
 
-        var supplied = false
+        // The SDK marks the input block @Sendable, but convert(to:error:withInputFrom:) calls it
+        // synchronously on this thread before returning, so this flag is never shared.
+        nonisolated(unsafe) var supplied = false
         var error: NSError?
         let status = converter.convert(to: output, error: &error) { _, inputStatus in
             if supplied {
