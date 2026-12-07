@@ -25,11 +25,15 @@ final class LanguageStream {
     private let analyzer: SpeechAnalyzer
     private var finals: [Piece] = []
     private var finalizedThrough: TimeInterval = 0
+    private var lastResultAt = ContinuousClock.now
     private var results: Task<Void, Never>?
 
     /// After `finalize(through:)` returns, results may still be in flight on the stream. The wait ends as soon
-    /// as the recognizer reports it has finalized through the utterance's end; this is only a safety net.
+    /// as the recognizer reports it has finalized through the utterance's end. A recognizer that heard nothing
+    /// in its language never reports that, so the wait also ends once results stop arriving for `resultQuietPeriod`.
+    /// The timeout is only a safety net.
     private static let resultArrivalTimeout: Duration = .seconds(2)
+    private static let resultQuietPeriod: Duration = .milliseconds(250)
     private static let resultArrivalPoll: Duration = .milliseconds(10)
     nonisolated static let timescale: CMTimeScale = 48_000
 
@@ -82,15 +86,17 @@ final class LanguageStream {
     /// Finalizes everything up to `end` and returns this language's reading of the utterance that began at `start`.
     func reading(from start: TimeInterval, through end: TimeInterval) async throws -> Hypothesis {
         try await analyzer.finalize(through: CMTime(seconds: end, preferredTimescale: Self.timescale))
-        let deadline = ContinuousClock.now + Self.resultArrivalTimeout
-        while finalizedThrough < end, ContinuousClock.now < deadline {
+        let finalized = ContinuousClock.now
+        let deadline = finalized + Self.resultArrivalTimeout
+        while finalizedThrough < end, ContinuousClock.now < deadline,
+              ContinuousClock.now - max(finalized, lastResultAt) < Self.resultQuietPeriod {
             try? await Task.sleep(for: Self.resultArrivalPoll)
         }
         // Every unread piece up to `end` belongs here, including one that began before `start`: that only
         // happens when it arrived after the previous reading gave up waiting, and dropping it would lose words.
         let pieces = finals.filter { $0.start < end }
         let late = pieces.filter { $0.start < start }.count
-        let timedOut = finalizedThrough < end
+        let timedOut = ContinuousClock.now >= deadline
         Diagnostics.speech.info("""
             \(self.language.rawValue) reading \(start, format: .fixed(precision: 2))s-\(end, format: .fixed(precision: 2))s: \
             \(pieces.count) pieces (\(late) late), finalized-through \(self.finalizedThrough, format: .fixed(precision: 2))s\
@@ -116,6 +122,7 @@ final class LanguageStream {
             finalized-through \(result.resultsFinalizationTime.seconds, format: .fixed(precision: 2))s \
             chars \(result.text.characters.count)
             """)
+        lastResultAt = .now
         finalizedThrough = max(finalizedThrough, result.resultsFinalizationTime.seconds)
         if result.isFinal {
             finals.append(Piece(start: result.range.start.seconds, text: result.text))
