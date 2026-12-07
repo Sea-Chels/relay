@@ -5,6 +5,10 @@ import Foundation
 /// same rule to the same messages, so they all agree on what to show.
 public enum CrossTalk {
     public struct Heard: Sendable, Equatable {
+        public init(_ shared: SharedUtterance) {
+            self.init(id: shared.id, phone: shared.phone, start: shared.start, end: shared.end, level: shared.level)
+        }
+
         public let id: UUID
         /// Which phone heard it; copies from one phone are never compared.
         public let phone: String

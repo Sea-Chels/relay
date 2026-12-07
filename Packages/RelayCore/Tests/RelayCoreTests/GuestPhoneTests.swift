@@ -48,13 +48,14 @@ import Testing
 
 @Suite struct PeerProtocolTests {
     private let shared = SharedUtterance(
-        id: UUID(), speakerName: "Aaron", language: .korean, text: "안녕하세요",
+        id: UUID(), phone: "p2", speakerName: "Aaron", language: .korean, text: "안녕하세요",
         start: Date(timeIntervalSince1970: 100), end: Date(timeIntervalSince1970: 102), level: -24
     )
 
     @Test func messagesRoundTrip() throws {
         for message in [
-            PeerMessage.hello(Participant(name: "Chel", language: .english)),
+            PeerMessage.hello(Participant(phone: "p1", name: "Chel", language: .english)),
+            .left(phone: "p1"),
             .conversation(id: UUID(), createdAt: Date(timeIntervalSince1970: 5), history: [shared]),
             .utterance(shared),
         ] {
@@ -64,7 +65,7 @@ import Testing
 
     @Test func garbageAndOtherVersionsAreDropped() throws {
         #expect(PeerMessage.decode(Data("nope".utf8)) == nil)
-        let json = String(decoding: try PeerMessage.hello(Participant(name: "A", language: .english)).encoded(), as: UTF8.self)
+        let json = String(decoding: try PeerMessage.hello(Participant(phone: "p1", name: "A", language: .english)).encoded(), as: UTF8.self)
         let future = json.replacingOccurrences(of: #""version":\#(PeerMessage.version)"#, with: #""version":99"#)
         #expect(future != json)
         #expect(PeerMessage.decode(Data(future.utf8)) == nil)
@@ -111,6 +112,12 @@ import Testing
 
     @Test func briefOverlapAtATurnChangeIsNotACopy() {
         #expect(CrossTalk.duplicates(in: [heard("chel", 10, 13, level: -20), heard("aaron", 12.8, 16, level: -38)]).isEmpty)
+    }
+
+    @Test func sharedMessagesCompareByTheirOwnPhone() {
+        let shared = SharedUtterance(id: UUID(), phone: "p2", speakerName: nil, language: .korean, text: "x",
+                                     start: .now, end: .now.addingTimeInterval(2), level: -30)
+        #expect(CrossTalk.Heard(shared).phone == "p2" && CrossTalk.Heard(shared).id == shared.id)
     }
 
     @Test func threePhonesKeepOnlyTheLoudest() {

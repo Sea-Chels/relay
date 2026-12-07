@@ -2,10 +2,13 @@ import Foundation
 
 /// A person in a multi-phone conversation, as their phone introduces them.
 public struct Participant: Codable, Sendable, Equatable {
+    /// The phone's random link ID: stable for a session, never the person's name or the device's.
+    public let phone: String
     public let name: String
     public let language: LanguageID
 
-    public init(name: String, language: LanguageID) {
+    public init(phone: String, name: String, language: LanguageID) {
+        self.phone = phone
         self.name = name
         self.language = language
     }
@@ -15,6 +18,8 @@ public struct Participant: Codable, Sendable, Equatable {
 /// `CrossTalk` rule when several phones heard the same speech.
 public struct SharedUtterance: Codable, Sendable, Equatable {
     public let id: UUID
+    /// The phone that heard it (see `Participant.phone`); messages are relayed, so the sender isn't enough.
+    public let phone: String
     public let speakerName: String?
     public let language: LanguageID
     public let text: String
@@ -24,9 +29,11 @@ public struct SharedUtterance: Codable, Sendable, Equatable {
     public let level: Float
 
     public init(
-        id: UUID, speakerName: String?, language: LanguageID, text: String, start: Date, end: Date, level: Float
+        id: UUID, phone: String, speakerName: String?, language: LanguageID, text: String,
+        start: Date, end: Date, level: Float
     ) {
         self.id = id
+        self.phone = phone
         self.speakerName = speakerName
         self.language = language
         self.text = text
@@ -38,8 +45,10 @@ public struct SharedUtterance: Codable, Sendable, Equatable {
 
 /// Everything phones say to each other. Sent only inside the encrypted session.
 public enum PeerMessage: Codable, Sendable, Equatable {
-    /// Sent on connecting, and again when the name or language changes.
+    /// Sent on connecting, and again when the name or language changes. The host relays guests' hellos.
     case hello(Participant)
+    /// Host to guests when someone leaves.
+    case left(phone: String)
     /// Host to a guest that just joined: the conversation to join, with what was said so far.
     case conversation(id: UUID, createdAt: Date, history: [SharedUtterance])
     case utterance(SharedUtterance)
