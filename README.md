@@ -15,8 +15,12 @@ The screen is split in two. The top half is drawn upside down for the person acr
 3. `LanguageResolver` picks the real language from recognizer confidence, the bundled Whisper model's vote from the sound, Apple's on-device text classifier, and script (Hangul vs Latin vs Han).
 4. The text lands on that speaker's side and is translated with Apple's on-device `Translation` framework for the other side.
 
-To start without opening the app first, say **"Start Relay"** to Siri, or put the **Start Relay** shortcut on
-the Action button (Settings → Action Button → Shortcut). Relay opens already listening, after the PIN if one is set.
+To start without opening the app first:
+- say **"Start Relay"** to Siri;
+- add the **Start Relay** control to Control Center or the Lock Screen;
+- or put it on the Action button (Settings → Action Button → Controls).
+
+Relay opens already listening, after the PIN if one is set.
 
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 
@@ -101,6 +105,8 @@ Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution
   App/AppModel+Debug        launch switches for testing without taps (debug builds only)
+  App/StartRelayIntent      "Start Relay" for Siri, Shortcuts, the Action button and Control Center
+  Controls/                 the Control Center / Lock Screen control (a small extension)
   Services/                 MicrophoneStream, UtteranceRouter, LanguageStream, SpokenLanguageDetector,
                             Translator, ReadinessModel, ConversationStore, ConversationKeychain,
                             KeychainItem, Preferences, AppLock, PeerLink
