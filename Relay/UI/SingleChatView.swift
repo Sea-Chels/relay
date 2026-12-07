@@ -13,14 +13,15 @@ struct SingleChatView: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
+            // Same order as the chat below: the other person's messages sit on the left, yours on the right.
             HStack(spacing: Theme.Spacing.s) {
-                LanguagePicker(seat: .near, selection: languages.near) { model.setLanguage($0, for: .near) }
+                LanguagePicker(seat: .far, selection: languages.far) { model.setLanguage($0, for: .far) }
                 Image(systemName: "arrow.left.arrow.right")
                     .foregroundStyle(Theme.Palette.muted)
                     .accessibilityHidden(true)
-                LanguagePicker(seat: .far, selection: languages.far) { model.setLanguage($0, for: .far) }
-                Spacer(minLength: 0)
+                LanguagePicker(seat: .near, selection: languages.near) { model.setLanguage($0, for: .near) }
             }
+            .frame(maxWidth: .infinity)
             ForEach(awaiting, id: \.self) { language in
                 DownloadBanner(language: language)
             }
