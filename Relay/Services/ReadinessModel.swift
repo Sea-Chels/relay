@@ -25,6 +25,9 @@ final class ReadinessModel {
     private static let progressPollInterval: Duration = .milliseconds(500)
     private static let translationPollInterval: Duration = .seconds(2)
     private static let translationWatchLimit: Duration = .seconds(15 * 60)
+    /// Pauses before asking again whether a pack that read as missing is really missing. The service
+    /// was back within about five seconds of an install in testing.
+    private static let translationRechecks: [Duration] = [.seconds(1), .seconds(2), .seconds(4)]
 
     func refresh(for languages: [LanguageID]) async {
         self.languages = languages
@@ -192,15 +195,30 @@ final class ReadinessModel {
             @unknown default: return .unavailable
             }
         case .translation(let source, let target):
-            let status = await LanguageAvailability().status(
-                from: source.info.translationLanguage, to: target.info.translationLanguage
-            )
-            switch status {
+            switch await translationStatus(from: source, to: target) {
             case .installed: return .ready
             case .supported: return .needsAction
             case .unsupported: return .unavailable
             @unknown default: return .unavailable
             }
         }
+    }
+
+    /// iOS's translation service restarts when Relay is installed or updated, and while it does, every
+    /// pack reads as not installed. Ask again before believing a pack is missing, so nobody is sent to
+    /// download packs they already have.
+    private static func translationStatus(from source: LanguageID, to target: LanguageID) async -> LanguageAvailability.Status {
+        var status = LanguageAvailability.Status.unsupported
+        for attempt in 0...translationRechecks.count {
+            status = await LanguageAvailability().status(
+                from: source.info.translationLanguage, to: target.info.translationLanguage
+            )
+            guard status != .installed, attempt < translationRechecks.count else { break }
+            try? await Task.sleep(for: translationRechecks[attempt])
+        }
+        if status != .installed {
+            Diagnostics.translation.info("\(source.rawValue, privacy: .public)→\(target.rawValue, privacy: .public) pack reads as not installed")
+        }
+        return status
     }
 }
