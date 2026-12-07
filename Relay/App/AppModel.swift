@@ -445,7 +445,7 @@ final class AppModel {
     /// The kill switch: also leaves any shared conversation and stops listening, so nothing from before
     /// the erase can arrive afterward. Shows no notice, so the app looks the same as always.
     private func eraseEverything() async {
-        listener.stop()
+        listener.discard()
         link.leave()
         await eraseAllConversations()
         notice = nil

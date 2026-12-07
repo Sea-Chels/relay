@@ -39,6 +39,8 @@ final class ListeningController {
     /// Bumped on every start/stop. An older run's events no longer change `state`, and a start abandoned
     /// mid-open is discarded; sentences it already heard still finish.
     @ObservationIgnored private var run = 0
+    /// Runs up to this one were discarded: what they heard is dropped instead of handed on.
+    @ObservationIgnored private var discardedRun = 0
     /// When the mic started, so the router's seconds-since-start become wall-clock times other phones share.
     @ObservationIgnored private var listeningSince = Date.now
 
@@ -85,6 +87,13 @@ final class ListeningController {
         }
     }
 
+    /// Stops and drops everything heard so far, even sentences still being read: for erasing, when
+    /// nothing said before may reach the transcript afterward.
+    func discard() {
+        discardedRun = run
+        stop()
+    }
+
     /// Seated languages changed: restart with recognizers for the new set.
     func restart(languages: [LanguageID]) {
         guard state != .off else { return }
@@ -125,7 +134,7 @@ final class ListeningController {
         events = Task { [weak self] in
             for await event in router.events {
                 guard let self else { return }
-                handle(event, current: run == self.run)
+                handle(event, of: run)
             }
         }
         listeningSince = .now
@@ -148,9 +157,10 @@ final class ListeningController {
         }
     }
 
-    /// `current` is false for events that arrive after a stop: they must not bring back the hearing
-    /// indicator, but a finished sentence is still resolved.
-    private func handle(_ event: UtteranceRouter.Event, current: Bool) {
+    /// Events from an earlier `run` arrive after a stop: they must not bring back the hearing indicator,
+    /// but a finished sentence is still resolved, unless that run was discarded.
+    private func handle(_ event: UtteranceRouter.Event, of run: Int) {
+        let current = run == self.run
         switch event {
         case .speechStarted:
             if current { state = .hearing }
@@ -159,7 +169,7 @@ final class ListeningController {
             let talkStart = listeningSince.addingTimeInterval(onset)
             resolve(
                 from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples,
-                talking: talkStart...talkStart.addingTimeInterval(speechSeconds)
+                talking: talkStart...talkStart.addingTimeInterval(speechSeconds), run: run
             )
         }
     }
@@ -167,7 +177,7 @@ final class ListeningController {
     /// `ends` lines up with `streams`: each recognizer is finalized through the audio it actually received.
     private func resolve(
         from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float],
-        talking: ClosedRange<Date>
+        talking: ClosedRange<Date>, run: Int
     ) {
         let work = Array(zip(streams, ends))
         let languages = streams.map(\.language)
@@ -240,7 +250,7 @@ final class ListeningController {
                 resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
                 \(Diagnostics.milliseconds(since: began)) ms after speech ended
                 """)
-            guard let winner else { return }
+            guard let winner, run > discardedRun else { return }
             onUtterance?(Heard(
                 hypothesis: winner, start: talking.lowerBound, end: talking.upperBound,
                 level: AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
