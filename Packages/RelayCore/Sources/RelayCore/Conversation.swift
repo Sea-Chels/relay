@@ -88,14 +88,26 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
         (utterances.compactMap(\.speaker).max() ?? 0) + 1
     }
 
+    /// A voice heard in fewer messages than this gets no tag and doesn't count as another person: one-off
+    /// "voices" are usually one person sounding different (on device: a whisper), a cough or a mislabel.
+    public static let messagesBeforeTagging = 2
+
     /// The number shown on each message's speaker tag. Voices are numbered 1, 2, … per language in order
-    /// of first appearance, and only in a language where more than one voice was heard, so a
-    /// one-on-one conversation shows no tags.
+    /// of first appearance, counting only voices heard in at least `messagesBeforeTagging` messages, and
+    /// only in a language where more than one such voice was heard, so a one-on-one conversation shows
+    /// no tags.
     public var speakerTags: [UUID: Int] {
-        var order: [LanguageID: [Int]] = [:]
+        var messages: [LanguageID: [Int: Int]] = [:]
         for utterance in utterances {
             guard let speaker = utterance.speaker else { continue }
-            if order[utterance.sourceLanguage, default: []].contains(speaker) { continue }
+            messages[utterance.sourceLanguage, default: [:]][speaker, default: 0] += 1
+        }
+        var order: [LanguageID: [Int]] = [:]
+        for utterance in utterances {
+            guard let speaker = utterance.speaker,
+                  messages[utterance.sourceLanguage]?[speaker] ?? 0 >= Self.messagesBeforeTagging,
+                  !order[utterance.sourceLanguage, default: []].contains(speaker)
+            else { continue }
             order[utterance.sourceLanguage, default: []].append(speaker)
         }
         var tags: [UUID: Int] = [:]
