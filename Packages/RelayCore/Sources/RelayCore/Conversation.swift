@@ -69,6 +69,16 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
         self.utterances = utterances
     }
 
+    /// When anything last happened: retention counts from here.
+    public var lastActivity: Date {
+        utterances.last?.spokenAt ?? createdAt
+    }
+
+    /// Every language heard, in order of first appearance.
+    public var spokenLanguages: [LanguageID] {
+        utterances.reduce(into: []) { if !$0.contains($1.sourceLanguage) { $0.append($1.sourceLanguage) } }
+    }
+
     public mutating func append(_ utterance: Utterance) {
         utterances.append(utterance)
     }

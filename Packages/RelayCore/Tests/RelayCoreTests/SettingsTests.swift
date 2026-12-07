@@ -1,0 +1,61 @@
+import Foundation
+import Testing
+@testable import RelayCore
+
+@Suite struct RetentionTests {
+    private let now = Date(timeIntervalSince1970: 1_000_000_000)
+
+    @Test func expiresOnlyAfterTheChosenPeriod() {
+        let thirteenDays = now.addingTimeInterval(-13 * 86_400)
+        let fourteenDays = now.addingTimeInterval(-14 * 86_400)
+        #expect(!Retention.fourteenDays.isExpired(lastActivity: thirteenDays, now: now))
+        #expect(Retention.fourteenDays.isExpired(lastActivity: fourteenDays, now: now))
+        #expect(Retention.oneDay.isExpired(lastActivity: thirteenDays, now: now))
+    }
+
+    @Test func foreverNeverExpires() {
+        #expect(!Retention.forever.isExpired(lastActivity: .distantPast, now: now))
+    }
+
+    @Test func periodsGrowInOrder() {
+        let durations = Retention.allCases.compactMap(\.duration)
+        #expect(durations == durations.sorted())
+        #expect(durations.count == Retention.allCases.count - 1)
+    }
+}
+
+@Suite struct AppSettingsTests {
+    @Test func defaultsToFacingTablePartnerAndFourteenDays() {
+        let settings = AppSettings()
+        #expect(!settings.sameDirection)
+        #expect(settings.retention == .fourteenDays)
+    }
+
+    @Test func missingOrUnknownKeysFallBackToDefaults() throws {
+        let partial = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sameDirection":true}"#.utf8))
+        #expect(partial.sameDirection && partial.retention == .fourteenDays)
+        let unknown = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"retention":"oneYear"}"#.utf8))
+        #expect(unknown.retention == .fourteenDays)
+    }
+
+    @Test func roundTrips() throws {
+        var settings = AppSettings()
+        settings.sameDirection = true
+        settings.retention = .forever
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded == settings)
+    }
+}
+
+@Suite struct ConversationHistoryTests {
+    @Test func lastActivityIsTheLatestMessageOrCreation() {
+        let created = Date(timeIntervalSince1970: 100)
+        var conversation = Conversation(createdAt: created)
+        #expect(conversation.lastActivity == created)
+        conversation.append(Utterance(seat: .near, sourceLanguage: .english, sourceText: "Hi", spokenAt: .init(timeIntervalSince1970: 200)))
+        conversation.append(Utterance(seat: .far, sourceLanguage: .korean, sourceText: "안녕", spokenAt: .init(timeIntervalSince1970: 300)))
+        conversation.append(Utterance(seat: .near, sourceLanguage: .english, sourceText: "Bye", spokenAt: .init(timeIntervalSince1970: 400)))
+        #expect(conversation.lastActivity == Date(timeIntervalSince1970: 400))
+        #expect(conversation.spokenLanguages == [.english, .korean])
+    }
+}
