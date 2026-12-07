@@ -101,3 +101,36 @@ public enum JoinCode {
         return code
     }
 }
+
+/// What a phone does with a message from a phone already in the conversation. Guests trust their host;
+/// a host trusts guests only to introduce themselves and say things, and never to say who they are.
+public enum PeerRouting {
+    public enum Role: Sendable {
+        case host, guest
+    }
+
+    /// The message to act on (and, for a host, forward), or nil to drop it. A host stamps `sender`, the
+    /// link ID of the connection the message came in on, over whatever phone the guest claimed, so no
+    /// guest can speak as someone else.
+    public static func accept(_ message: PeerMessage, from sender: String, as role: Role) -> PeerMessage? {
+        guard role == .host else { return message }
+        switch message {
+        case .hello(let participant):
+            return .hello(Participant(phone: sender, name: participant.name, language: participant.language))
+        case .utterance(let shared):
+            return .utterance(shared.from(sender))
+        case .left, .declined, .conversation:
+            return nil
+        }
+    }
+}
+
+extension SharedUtterance {
+    /// The same message, attributed to `phone`.
+    func from(_ phone: String) -> SharedUtterance {
+        SharedUtterance(
+            id: id, phone: phone, speakerName: speakerName, language: language, text: text,
+            start: start, end: end, level: level
+        )
+    }
+}

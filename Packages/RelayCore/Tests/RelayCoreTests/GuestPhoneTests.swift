@@ -145,3 +145,40 @@ import Testing
         #expect(abs(difference - 20) < 0.1)
     }
 }
+
+@Suite struct PeerRoutingTests {
+    private let participant = Participant(phone: "claimed", name: "Aaron", language: .korean)
+    private let shared = SharedUtterance(
+        id: UUID(), phone: "claimed", speakerName: "Aaron", language: .korean, text: "안녕",
+        start: .distantPast, end: .distantPast, level: -20
+    )
+
+    @Test func hostDropsWhatOnlyAHostMaySay() {
+        for message: PeerMessage in [
+            .declined, .left(phone: "someone"), .conversation(id: UUID(), createdAt: .now, history: []),
+        ] {
+            #expect(PeerRouting.accept(message, from: "guest", as: .host) == nil)
+        }
+    }
+
+    @Test func hostStampsTheRealSenderOnIntroductionsAndMessages() {
+        #expect(PeerRouting.accept(.hello(participant), from: "guest", as: .host)
+            == .hello(Participant(phone: "guest", name: "Aaron", language: .korean)))
+        guard case .utterance(let stamped) = PeerRouting.accept(.utterance(shared), from: "guest", as: .host) else {
+            Issue.record("message dropped")
+            return
+        }
+        #expect(stamped.phone == "guest")
+        #expect(stamped.id == shared.id && stamped.text == shared.text && stamped.level == shared.level)
+    }
+
+    @Test func guestTrustsItsHost() {
+        let messages: [PeerMessage] = [
+            .declined, .left(phone: "p"), .hello(participant), .utterance(shared),
+            .conversation(id: UUID(), createdAt: .now, history: [shared]),
+        ]
+        for message in messages {
+            #expect(PeerRouting.accept(message, from: "host", as: .guest) == message)
+        }
+    }
+}

@@ -252,16 +252,21 @@ final class PeerLink: NSObject {
     }
 
     private func received(_ data: Data, from peer: MCPeerID) {
-        guard let message = PeerMessage.decode(data) else {
+        guard let raw = PeerMessage.decode(data) else {
             Diagnostics.link.error("dropped an unreadable message")
             return
         }
-        Diagnostics.link.info("received \(message.kind, privacy: .public)")
+        Diagnostics.link.info("received \(raw.kind, privacy: .public)")
         guard admitted.contains(peer.displayName) else {
-            asked(message, from: peer)
+            asked(raw, from: peer)
             return
         }
-        if case .hosting = role {
+        let isHost = if case .hosting = role { true } else { false }
+        guard let message = PeerRouting.accept(raw, from: peer.displayName, as: isHost ? .host : .guest) else {
+            Diagnostics.link.error("dropped a \(raw.kind, privacy: .public) a guest may not send")
+            return
+        }
+        if isHost {
             // Forward to the other guests; they aren't connected to each other.
             send(message, to: admittedPeers.filter { $0 != peer })
         }
