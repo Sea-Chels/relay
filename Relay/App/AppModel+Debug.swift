@@ -23,10 +23,31 @@ extension AppModel {
     /// Read aloud: with `-debugListen`, `-debugReadAloud TEXT` adds TEXT as this phone's message with
     /// read-aloud on for the far seat, then logs how many messages the mic heard while its translation
     /// was read. `-debugNoDeafen` lets the mic hear Relay's voice, to show what the deafening prevents.
+    /// `-debugEcho` turns echo cancellation on without read-aloud. `-debugAccuracy SECONDS -debugExpect
+    /// TEXT` waits while something plays TEXT aloud nearby, then logs the word error rate of what was
+    /// heard (the rate only; never the words).
     ///
     /// Screens: `-debugFinishWelcome` marks the first-launch welcome done. Elsewhere, `-debugShowShare`
     /// opens sharing, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
     /// opens a link as the Camera app would.
+    /// Word-level edit distance over the expected word count; case and punctuation ignored.
+    private static func wordErrorRate(heard: String, expected: String) -> Double {
+        func words(_ text: String) -> [String] {
+            text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
+        }
+        let (a, b) = (words(heard), words(expected))
+        guard !b.isEmpty else { return a.isEmpty ? 0 : 1 }
+        var row = Array(0...b.count)
+        for (i, word) in a.enumerated() {
+            var next = [i + 1] + Array(repeating: 0, count: b.count)
+            for j in 1...b.count {
+                next[j] = min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (word == b[j - 1] ? 0 : 1))
+            }
+            row = next
+        }
+        return Double(row[b.count]) / Double(b.count)
+    }
+
     func runDebugHooks(arguments: [String]) async {
         func value(after flag: String) -> String? {
             arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
@@ -69,6 +90,14 @@ extension AppModel {
         if arguments.contains("-debugSetPin") || arguments.contains("-debugSetEraseCode") {
             lock.lock()
         }
+        // Read-aloud would speak the translations of what's played; it's off for the run, then restored.
+        let readAloudBefore = settings.readAloud
+        if arguments.contains("-debugAccuracy") {
+            for seat in Seat.allCases { setReadAloud(false, for: seat) }
+        }
+        if arguments.contains("-debugEcho") {
+            listener.cancelsEcho = true
+        }
         if arguments.contains("-debugListen") {
             toggleListening()
             for _ in 0..<40 where listener.state != .listening {
@@ -87,8 +116,14 @@ extension AppModel {
         }
         if let text = value(after: "-debugReadAloud") {
             if arguments.contains("-debugNoDeafen") { narrator.speaker.onSpeakingChanged = nil }
-            let wasOn = settings.readAloud.contains(.far)
+            let before = settings.readAloud
+            setReadAloud(false, for: .near)
             setReadAloud(true, for: .far)
+            // Turning read-aloud on restarts the mic with echo cancellation.
+            try? await Task.sleep(for: .seconds(1))
+            for _ in 0..<40 where listener.state != .listening {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
             let count = conversation.utterances.count
             let end = Date.now
             heard(ListeningController.Heard(
@@ -98,7 +133,16 @@ extension AppModel {
             try? await Task.sleep(for: .seconds(15))
             let echoed = conversation.utterances.count - count - 1
             Diagnostics.speech.info("debug read-aloud: \(echoed) messages heard while reading")
-            if !wasOn { setReadAloud(false, for: .far) }
+            for seat in Seat.allCases { setReadAloud(before.contains(seat), for: seat) }
+        }
+        if let seconds = value(after: "-debugAccuracy").flatMap(Double.init), let expected = value(after: "-debugExpect") {
+            let count = conversation.utterances.count
+            try? await Task.sleep(for: .seconds(seconds))
+            let heard = conversation.utterances.dropFirst(count).map(\.sourceText).joined(separator: " ")
+            let rate = Self.wordErrorRate(heard: heard, expected: expected)
+            let echo = listener.cancelsEcho ? "on" : "off"
+            for seat in Seat.allCases { setReadAloud(readAloudBefore.contains(seat), for: seat) }
+            Diagnostics.speech.info("debug accuracy, echo cancellation \(echo, privacy: .public): \(self.conversation.utterances.count - count) messages, word error rate \(Int((rate * 100).rounded()))%")
         }
         if arguments.contains("-debugInterrupt") {
             NotificationCenter.default.post(

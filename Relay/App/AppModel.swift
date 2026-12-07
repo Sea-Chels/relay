@@ -61,6 +61,8 @@ final class AppModel {
         lock.onErase = { [weak self] in await self?.eraseEverything() }
         saves.onError = { [weak self] message in self?.notice = message }
         narrator.speaker.onSpeakingChanged = { [weak self] speaking in self?.listener.isDeafened = speaking }
+        narrator.speaker.output = { [weak self] in self?.listener.voice }
+        listener.cancelsEcho = !settings.readAloud.isEmpty
     }
 
     func launch() async {
@@ -363,6 +365,7 @@ final class AppModel {
     func setReadAloud(_ on: Bool, for seat: Seat) {
         if on { settings.readAloud.insert(seat) } else { settings.readAloud.remove(seat) }
         saveSettings()
+        listener.cancelsEcho = !settings.readAloud.isEmpty
         let language = seatLanguages[seat]
         if on, Speaker.voice(for: language) == nil {
             notice = "This iPhone has no \(language.info.englishName) voice. Add one in Settings → Accessibility → Spoken Content → Voices."

@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import RelayCore
 
 enum MicrophoneError: Error {
     case noInputDevice
@@ -16,6 +17,11 @@ final class MicrophoneStream {
 
     /// Called at most once per `start` when the mic stops without `stop` being called.
     var onLost: ((Loss) -> Void)?
+    /// Read before `prepare`: turns on Apple's echo cancellation and a `voice` to speak through, for
+    /// reading translations aloud. Off, the mic is left exactly as it is for plain listening.
+    var cancelsEcho = false
+    /// Set between `start` and `stop` when `cancelsEcho` is on.
+    private(set) var voice: VoiceOutput?
 
     private let engine = AVAudioEngine()
     /// Registered only while the mic is open.
@@ -25,9 +31,18 @@ final class MicrophoneStream {
     /// meaningful after the session is set up, so call this before building converters.
     func prepare() throws -> AVAudioFormat {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker])
+        // A2DP is output only: with AirPods in, translations read aloud play in the ears while the phone's
+        // own mic keeps hearing the room.
+        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
         try session.setActive(true)
-        let format = engine.inputNode.outputFormat(forBus: 0)
+        let input = engine.inputNode
+        try input.setVoiceProcessingEnabled(cancelsEcho)
+        if cancelsEcho {
+            // Level-based speech detection needs steady levels, and other apps' audio shouldn't dip.
+            input.isVoiceProcessingAGCEnabled = false
+            input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+        }
+        let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw MicrophoneError.noInputDevice }
         return format
     }
@@ -35,11 +50,16 @@ final class MicrophoneStream {
     func start(into router: UtteranceRouter, format: AVAudioFormat) throws {
         let input = engine.inputNode
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(router))
+        if cancelsEcho {
+            let voice = try makeVoice()
+            self.voice = voice
+        }
         engine.prepare()
         do {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
+            removeVoice()
             throw error
         }
         observers = [
@@ -54,8 +74,25 @@ final class MicrophoneStream {
     func stop() {
         removeObservers()
         engine.inputNode.removeTap(onBus: 0)
+        voice?.stop()
         engine.stop()
+        removeVoice()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func makeVoice() throws -> VoiceOutput {
+        let rate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        let format = try must(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1), "\(rate) Hz voice format")
+        let voice = VoiceOutput(format: format)
+        engine.attach(voice.player)
+        engine.connect(voice.player, to: engine.mainMixerNode, format: format)
+        return voice
+    }
+
+    private func removeVoice() {
+        guard let voice else { return }
+        engine.detach(voice.player)
+        self.voice = nil
     }
 
     /// Registered on the spot rather than from a task, so nothing posted right after `start` is missed.

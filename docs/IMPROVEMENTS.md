@@ -71,6 +71,12 @@ Each step's status is kept up to date here.
   silent switch can't apply: iOS ignores it while an app records. Read-aloud is an explicit per-seat choice
   instead, off by default.
 - **Done when:** a spoken translation is never transcribed back as a new message (tested on the phone).
+- **As built:** mic-skipping alone wasn't enough on the speaker (the room kept sounding after iOS said
+  speech had finished). So the voice plays through the mic's engine with Apple's echo cancellation, on
+  only while a seat reads aloud, and reading counts as finished when the audio has actually played.
+  Phone test: 0 echoed messages; with mic-skipping off, echo cancellation alone still kept it at 0 (it was 1
+  without). Accuracy from a Mac speaker: ~37% word errors with echo cancellation vs ~34% without, inside
+  the 28–43% run-to-run spread. AirPods get the voice over Bluetooth output while the phone's mic listens.
 
 ### 2.2 "Show them" card. Status: not started
 - Tap a message to show its translation full screen in large type, readable at arm's length; tap again to

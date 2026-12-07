@@ -24,7 +24,7 @@ To start without opening the app first:
 
 Relay opens already listening, after the PIN if one is set.
 
-Each language button has a speaker toggle next to it: turned on, translations into that language are read aloud as they arrive, with the phone's own on-device voices, while listening is on. The mic skips Relay's own voice, so it's never transcribed as a new message.
+Each language button has a speaker toggle next to it: turned on, translations into that language are read aloud as they arrive, with the phone's own on-device voices, while listening is on. Relay's voice plays through the mic's own audio engine with Apple's echo cancellation (on only while a seat reads aloud), and the mic also skips the time it's speaking, so its voice is never transcribed as a new message. With AirPods in, the voice plays in your ears while the phone's mic keeps hearing the room.
 
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 

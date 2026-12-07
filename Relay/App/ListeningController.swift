@@ -27,6 +27,18 @@ final class ListeningController {
     @ObservationIgnored var isDeafened = false {
         didSet { router?.setDeafened(isDeafened) }
     }
+    /// On while any seat has read-aloud on (see `MicrophoneStream.cancelsEcho`). Changing it while
+    /// listening restarts the mic with the new setting.
+    @ObservationIgnored var cancelsEcho = false {
+        didSet {
+            guard cancelsEcho != oldValue else { return }
+            microphone.cancelsEcho = cancelsEcho
+            if state != .off { restart(languages: languages) }
+        }
+    }
+
+    /// Where Relay's voice plays while listening with echo cancellation; nil otherwise.
+    var voice: VoiceOutput? { microphone.voice }
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()
