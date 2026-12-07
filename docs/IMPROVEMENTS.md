@@ -24,7 +24,7 @@ Each step's status is kept up to date here.
 
 ## Phase 1: Getting to Relay fast
 
-### 1.1 Start from Siri, Shortcuts and the Action button. Status: in progress
+### 1.1 Start from Siri, Shortcuts and the Action button. Status: built and tested; waiting for OK
 - An App Intent, "Start Relay", that opens Relay with the mic already on, if setup is done.
 - An `AppShortcutsProvider` with Siri phrases ("Start Relay", "Translate with Relay").
 - The same intent can be put on the Action button through Settings → Action Button → Shortcut.
@@ -89,10 +89,15 @@ Each step's status is kept up to date here.
   so they're heard correctly.
 - Stored with the other preferences (excluded from backups).
 
-### 3.2 On-device polish, with formal or casual Korean. Status: not started
+### 3.2 On-device polish, with Korean's three speech levels. Status: not started
 - Uses Apple's on-device model (Foundation Models framework) to refine Apple Translation's draft. The
   `TranslationQuality.refined` slot already exists for this.
-- A setting for the register: polite (존댓말) or casual (반말).
+- A setting for how Korean translations address the listener, with three levels:
+  - **Formal**, 합쇼체: -습니다 / -ㅂ니다 endings, as in 감사합니다.
+  - **Polite**, 해요체: -요 endings, as in 감사해요.
+  - **Casual**, 반말: plain endings, as in 고마워.
+- Each level gets tested example sentences checking the endings come out right. A pure RelayCore check flags
+  a refined sentence whose endings don't match the chosen level, so the app keeps the draft instead.
 - Feature-detected: phones without Apple Intelligence keep the draft. The draft shows at once, and the
   polished version replaces it when ready.
 - The first thing to check is whether the on-device model supports Korean and is good enough. If it isn't,

@@ -24,6 +24,8 @@ final class AppModel {
     @ObservationIgnored private var store: ConversationStore?
     @ObservationIgnored private var translationsInFlight: Set<TranslationKey> = []
     @ObservationIgnored private let saves = SaveQueue()
+    @ObservationIgnored private var launched = false
+    @ObservationIgnored private var startRequest = StartRequest()
     /// The latest language change's follow-up; a newer change cancels it.
     @ObservationIgnored private var languageChange: Task<Void, Never>?
     /// Timing and loudness of recent messages from every phone, for `CrossTalk`. In memory only.
@@ -80,6 +82,8 @@ final class AppModel {
         await readiness.refresh(for: seatLanguages.all)
         listener.prepareDetector()
         scheduleTranslations()
+        launched = true
+        settleStartRequest()
     }
 
     var canListen: Bool { readiness.report.isReadyOffline }
@@ -115,6 +119,7 @@ final class AppModel {
     // MARK: Listening
 
     func toggleListening() {
+        startRequest.cancel()
         notice = nil
         if listener.state == .off {
             guard canListen else { return }
@@ -124,8 +129,24 @@ final class AppModel {
         }
     }
 
+    /// From outside the app: listen as soon as Relay is on screen and unlocked (see `StartRequest`).
+    func requestListening() {
+        startRequest.request()
+        settleStartRequest()
+    }
+
+    /// Called whenever something a waiting start request depends on changes.
+    func settleStartRequest() {
+        let onScreen = launched && UIApplication.shared.applicationState == .active
+        let ready = canListen, listening = listener.state != .off
+        if startRequest.settle(onScreen: onScreen, locked: lock.isLocked, ready: ready, listening: listening) {
+            toggleListening()
+        }
+    }
+
     func becameActive() {
         lock.reloadIfNeeded()
+        settleStartRequest()
         // Apple's translator refuses work while the app is off screen, which happens when a linked phone
         // receives messages while locked; translate them now that someone can read them.
         failedTranslations.removeAll()

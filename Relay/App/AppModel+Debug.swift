@@ -15,6 +15,10 @@ extension AppModel {
     ///
     /// Audio: `-debugListen` turns the mic on; `-debugInterrupt` then posts the notice iOS sends when a
     /// call or Siri takes the mic, and logs the listening state after.
+    ///
+    /// Start requests: `-debugRequestListen` asks to listen the way Siri and Shortcuts do (before any
+    /// `-debugGuess`, so a PIN makes it wait); the listening state is logged after the guesses.
+    /// `-debugRemovePin` turns the PIN off at the end.
     func runDebugHooks(arguments: [String]) async {
         func value(after flag: String) -> String? {
             arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
@@ -64,6 +68,10 @@ extension AppModel {
             }
             Diagnostics.speech.info("debug listening state \(String(describing: self.listener.state), privacy: .public)")
         }
+        if arguments.contains("-debugRequestListen") {
+            requestListening()
+            Diagnostics.speech.info("debug requested listening; state \(String(describing: self.listener.state), privacy: .public)")
+        }
         if arguments.contains("-debugInterrupt") {
             NotificationCenter.default.post(
                 name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(),
@@ -75,6 +83,13 @@ extension AppModel {
         for guess in values(after: "-debugGuess") {
             let answer = await lock.unlock(with: guess)
             Diagnostics.storage.info("debug guess answered \(String(describing: answer), privacy: .public)")
+        }
+        if arguments.contains("-debugRequestListen") {
+            try? await Task.sleep(for: .seconds(3))
+            Diagnostics.speech.info("debug after the request: \(String(describing: self.listener.state), privacy: .public)")
+        }
+        if arguments.contains("-debugRemovePin") {
+            lock.removePin()
         }
     }
 }

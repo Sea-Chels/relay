@@ -15,6 +15,9 @@ The screen is split in two. The top half is drawn upside down for the person acr
 3. `LanguageResolver` picks the real language from recognizer confidence, the bundled Whisper model's vote from the sound, Apple's on-device text classifier, and script (Hangul vs Latin vs Han).
 4. The text lands on that speaker's side and is translated with Apple's on-device `Translation` framework for the other side.
 
+To start without opening the app first, say **"Start Relay"** to Siri, or put the **Start Relay** shortcut on
+the Action button (Settings → Action Button → Shortcut). Relay opens already listening, after the PIN if one is set.
+
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 
 ### Several phones, one conversation

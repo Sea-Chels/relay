@@ -1,11 +1,19 @@
+import AppIntents
 import SwiftUI
 
 @main
 struct RelayApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
+    @State private var model: AppModel
     @State private var showingSetup = false
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let model = AppModel()
+        _model = State(initialValue: model)
+        // Lets Siri, Shortcuts and the Action button reach the running app (see `StartRelayIntent`).
+        AppDependencyManager.shared.add(dependency: model)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -21,6 +29,9 @@ struct RelayApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-skipSetupSheet") { showingSetup = false }
                     await model.runDebugHooks(arguments: ProcessInfo.processInfo.arguments)
                     #endif
+                }
+                .onChange(of: model.lock.isLocked) { _, locked in
+                    if !locked { model.settleStartRequest() }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
