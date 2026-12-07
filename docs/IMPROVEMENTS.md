@@ -80,18 +80,18 @@ OK. Each step's status is kept up to date here.
   without). Accuracy from a Mac speaker: ~37% word errors with echo cancellation vs ~34% without, inside
   the 28–43% run-to-run spread. AirPods get the voice over Bluetooth output while the phone's mic listens.
 
-### 2.2 "Show them" card. Status: built and tested; in the phase 2 review
+### 2.2 "Show them" card. Status: done
 - Tap a message to show its translation full screen in large type, readable at arm's length; tap again to
   dismiss.
 - Works with VoiceOver and Dynamic Type; the content behind it is hidden from VoiceOver while it's up.
 
-### 2.3 Correct and retranslate. Status: built and tested; in the phase 2 review
+### 2.3 Correct and retranslate. Status: done
 - Long-press your own message → Edit. The fixed text replaces the original and is translated again.
 - In a shared conversation the correction reaches the other phones: a new `PeerMessage` case, version
   bump, and a `PeerRouting` rule that only a message's own phone may correct it.
 - **Done when:** a correction made on one phone shows on the others; tests cover the routing rule.
 
-### 2.4 Hold to talk. Status: built and tested; in the phase 2 review
+### 2.4 Hold to talk. Status: done
 - Press and hold the mic orb to talk; release to finish. A reliable fallback in noisy places. Tapping still
   toggles open-mic.
 - Uses the same pipeline, with the hold marking the start and end of speech instead of the voice detector.
@@ -105,7 +105,7 @@ OK. Each step's status is kept up to date here.
 
 ## Phase 3: Accuracy
 
-### 3.1 Words to listen for. Status: not started
+### 3.1 Words to listen for. Status: in progress
 - A short list in Settings: names, places, work terms. Passed to the speech engine as contextual strings,
   so they're heard correctly.
 - Stored with the other preferences (excluded from backups).
