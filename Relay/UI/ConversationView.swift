@@ -28,7 +28,9 @@ struct ConversationView: View {
                     Text("It's removed from this phone and can't be recovered.")
                 }
             Spacer()
-            MicOrb(state: model.listener.state, enabled: model.canListen) { model.toggleListening() }
+            MicOrb(state: model.listener.state, enabled: model.canListen, languages: model.seatLanguages.all) {
+                model.toggleListening()
+            }
             Spacer()
             iconButton("gearshape", label: "Offline setup", action: onOpenSetup)
         }
@@ -50,10 +52,12 @@ struct ConversationView: View {
     }
 }
 
-/// The open-mic toggle. Breathes while listening, pulses faster while someone is speaking.
+/// The open-mic toggle. One tap listens for every seated language at once; the caption says which.
+/// Breathes while listening, pulses faster while someone is speaking.
 private struct MicOrb: View {
     let state: ListeningController.State
     let enabled: Bool
+    let languages: [LanguageID]
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -66,7 +70,21 @@ private struct MicOrb: View {
         )
     }
 
+    private var unique: [LanguageID] {
+        languages.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            orb
+            Text(unique.map(\.info.nativeName).joined(separator: " + "))
+                .font(Theme.Typography.caption)
+                .foregroundStyle(isOn ? Theme.Palette.ink : Theme.Palette.muted)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var orb: some View {
         Button(action: action) {
             ZStack {
                 if isOn {
@@ -99,7 +117,10 @@ private struct MicOrb: View {
             }
         }
         .accessibilityLabel(isOn ? "Stop listening" : "Start listening")
-        .accessibilityValue(state == .hearing ? "Hearing speech" : isOn ? "Listening" : "Off")
+        .accessibilityValue(
+            "\(state == .hearing ? "Hearing speech" : isOn ? "Listening" : "Off"), "
+                + "for \(unique.map(\.info.englishName).formatted(.list(type: .and)))"
+        )
         .accessibilityHint(enabled || isOn ? "" : "Finish offline setup first")
     }
 
