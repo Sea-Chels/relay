@@ -115,6 +115,22 @@ extension View {
     }
 }
 
+/// Something that went wrong, said in place.
+struct NoticeText: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Typography.caption)
+            .foregroundStyle(Theme.Palette.danger)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// A thin circular progress indicator; spins when progress is unknown.
 struct ProgressRing: View {
     let progress: Double?

@@ -24,9 +24,7 @@ struct SetupView: View {
                     statusCard
                     requirementsCard
                     if let error = readiness.lastError {
-                        Text(error)
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(Theme.Palette.danger)
+                        NoticeText(error)
                     }
                     Text("Downloads need an internet connection once and keep going if you close this screen. After that, listening, translating, and saved conversations all stay on this phone.")
                         .font(Theme.Typography.caption)

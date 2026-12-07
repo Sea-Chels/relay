@@ -28,10 +28,7 @@ struct SingleChatView: View {
             }
             chat
             if let notice = model.notice {
-                Text(notice)
-                    .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Palette.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                NoticeText(notice)
             }
         }
         .padding(.horizontal, Theme.Spacing.l)

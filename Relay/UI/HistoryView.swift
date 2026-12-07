@@ -6,6 +6,7 @@ struct HistoryView: View {
     let onClose: () -> Void
     @Environment(AppModel.self) private var model
     @State private var loaded = false
+    @State private var deleteError: String?
 
     var body: some View {
         NavigationStack {
@@ -50,14 +51,25 @@ struct HistoryView: View {
                 .onDelete { offsets in
                     let ids = offsets.map { model.history[$0].id }
                     Task {
-                        for id in ids { await model.deleteFromHistory(id) }
+                        deleteError = nil
+                        for id in ids {
+                            do {
+                                try await model.deleteFromHistory(id)
+                            } catch {
+                                deleteError = "Couldn't delete a conversation: \(error.localizedDescription)"
+                            }
+                        }
+                        if let deleteError { AccessibilityNotification.Announcement(deleteError).post() }
                     }
                 }
             } footer: {
-                Text(model.settings.retention == .forever
-                     ? "Kept until you delete them. Change this in Settings."
-                     : "Deleted automatically \(model.settings.retention.label) after the last message. Change this in Settings.")
-                    .font(Theme.Typography.caption)
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    if let deleteError { NoticeText(deleteError) }
+                    Text(model.settings.retention == .forever
+                         ? "Kept until you delete them. Change this in Settings."
+                         : "Deleted automatically \(model.settings.retention.label) after the last message. Change this in Settings.")
+                        .font(Theme.Typography.caption)
+                }
             }
         }
         .scrollContentBackground(.hidden)

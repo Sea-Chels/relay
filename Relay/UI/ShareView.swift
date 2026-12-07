@@ -24,9 +24,7 @@ struct ShareView: View {
                         content
                     }
                     if let notice = model.notice {
-                        Text(notice)
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(Theme.Palette.danger)
+                        NoticeText(notice)
                     }
                     Text("Phones connect directly over Wi-Fi or Bluetooth with encryption; nothing goes through the internet. Your name is sent only inside that encrypted link. Everyone keeps a copy of the conversation on their own phone.")
                         .font(Theme.Typography.caption)

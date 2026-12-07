@@ -376,11 +376,12 @@ final class AppModel {
         }
     }
 
-    func deleteFromHistory(_ id: UUID) async {
+    /// The row stays in History when the file couldn't be deleted.
+    func deleteFromHistory(_ id: UUID) async throws {
         if id == conversation.id {
-            await clearConversation()
+            try await discardCurrent()
         } else {
-            try? await store?.delete(id)
+            try await store?.delete(id)
         }
         history.removeAll { $0.id == id }
     }
@@ -411,15 +412,20 @@ final class AppModel {
 
     /// Wipes the current conversation from the screen and deletes its encrypted file.
     func clearConversation() async {
-        let cleared = conversation.id
-        await finishSaving()
-        replaceConversation()
         notice = nil
         do {
-            try await store?.delete(cleared)
+            try await discardCurrent()
         } catch {
             notice = "Couldn't delete the saved conversation: \(error.localizedDescription)"
         }
+    }
+
+    /// Starts a fresh conversation, then deletes the old one's file.
+    private func discardCurrent() async throws {
+        let cleared = conversation.id
+        await finishSaving()
+        replaceConversation()
+        try await store?.delete(cleared)
     }
 
     /// False, with a notice saying why, when erasing failed.
