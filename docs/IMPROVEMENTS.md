@@ -1,0 +1,125 @@
+# Improvement plan
+
+The working plan for making Relay fast to reach, easy to use mid-conversation, and more accurate, without
+giving up what sets it apart: fully offline, no account, no server, encrypted history.
+
+**How we work through it:** one step at a time, in order. Each step ends with a code review, tests, a
+run on the phone, and a short report listing what to check by hand. The next step starts only after an OK.
+Each step's status is kept up to date here.
+
+## Rules every step keeps
+
+- **Nothing leaves the phone.** No network calls, no analytics, no cloud fallbacks. Anything new that
+  touches text or audio stays on-device, and any new log line carries counts and timings, never transcript text.
+- **The global CLAUDE.md standards apply:**
+  - Pure rules live in RelayCore with tests.
+  - Theme tokens, not literals.
+  - One shared announcer.
+  - Accessibility in the first build.
+  - Zero warnings.
+  - Latest choice wins for view state.
+- **Peer-protocol changes** bump `PeerMessage.version` and keep `PeerRouting` (what a host accepts from
+  guests) correct, with tests.
+- **Each step is its own commit(s)**, pushed once its OK is given, with CI green.
+
+## Phase 1: Getting to Relay fast
+
+### 1.1 Start from Siri, Shortcuts and the Action button. Status: in progress
+- An App Intent, "Start Relay", that opens Relay with the mic already on, if setup is done.
+- An `AppShortcutsProvider` with Siri phrases ("Start Relay", "Translate with Relay").
+- The same intent can be put on the Action button through Settings → Action Button → Shortcut.
+- Opening Relay this way goes through the PIN lock as usual; listening starts only once unlocked.
+- **Done when:**
+  - The intent shows in the Shortcuts app.
+  - Running it from Shortcuts on the phone opens Relay listening.
+  - With a PIN set, it waits for the PIN before listening.
+- **Manual check:** say "Start Relay" to Siri, and map it to the Action button.
+
+### 1.2 Control Center and Lock Screen button. Status: not started
+- A widget extension with a `ControlWidget` that runs the 1.1 intent: one press from Control Center, the
+  Lock Screen, or the Action button.
+- **Done when:** the control can be added in Control Center and opens Relay listening.
+
+### 1.3 Join by scanning with the Camera app. Status: not started
+- The join QR holds a link Relay registers, `relay://join/CODE`, instead of a bare code. The iPhone Camera
+  app offers "Open in Relay", which goes straight into joining. Relay's own scanner reads both the new and
+  the old form.
+- Link handling lives in a pure, tested parser in RelayCore (it extends `JoinCode.parse`).
+- The code stays the only secret, and the host still approves every join.
+- **Done when:** scanning the host's QR with the Camera app on another phone joins in one tap.
+
+### 1.4 Two-screen first launch. Status: not started
+- First launch is two screens:
+  1. Pick your language and the other person's.
+  2. Download what's needed (mic permission included).
+- Your name is asked only the first time you share.
+- Everything else stays in Settings.
+- **Done when:** a fresh install reaches a working conversation in two screens; screenshots before and after.
+
+## Phase 2: Easier mid-conversation
+
+### 2.1 Read translations aloud. Status: not started
+- On-device voices (`AVSpeechSynthesizer`, voices already on the phone) read each translation in the
+  listener's language. A per-seat toggle, off by default.
+- The mic ignores what Relay itself is saying, so its own voice is never transcribed. Listening pauses its
+  input while speech plays, or the speech's time span is dropped.
+- Respects the silent switch and other audio. Stops when listening stops or the app leaves the screen.
+- **Done when:** a spoken translation is never transcribed back as a new message (tested on the phone).
+
+### 2.2 "Show them" card. Status: not started
+- Tap a message to show its translation full screen in large type, readable at arm's length; tap again to
+  dismiss.
+- Works with VoiceOver and Dynamic Type; the content behind it is hidden from VoiceOver while it's up.
+
+### 2.3 Correct and retranslate. Status: not started
+- Long-press your own message → Edit. The fixed text replaces the original and is translated again.
+- In a shared conversation the correction reaches the other phones: a new `PeerMessage` case, version
+  bump, and a `PeerRouting` rule that only a message's own phone may correct it.
+- **Done when:** a correction made on one phone shows on the others; tests cover the routing rule.
+
+### 2.4 Hold to talk. Status: not started
+- Press and hold the mic orb to talk; release to finish. A reliable fallback in noisy places. Tapping still
+  toggles open-mic.
+- Uses the same pipeline, with the hold marking the start and end of speech instead of the voice detector.
+
+## Phase 3: Accuracy
+
+### 3.1 Words to listen for. Status: not started
+- A short list in Settings: names, places, work terms. Passed to the speech engine as contextual strings,
+  so they're heard correctly.
+- Stored with the other preferences (excluded from backups).
+
+### 3.2 On-device polish, with formal or casual Korean. Status: not started
+- Uses Apple's on-device model (Foundation Models framework) to refine Apple Translation's draft. The
+  `TranslationQuality.refined` slot already exists for this.
+- A setting for the register: polite (존댓말) or casual (반말).
+- Feature-detected: phones without Apple Intelligence keep the draft. The draft shows at once, and the
+  polished version replaces it when ready.
+- The first thing to check is whether the on-device model supports Korean and is good enough. If it isn't,
+  this step reports that and stops.
+
+### 3.3 Flag shaky messages. Status: not started
+- When recognition confidence is low, the message gets a subtle "may be misheard" marker and an easy path
+  to 2.3's correction.
+- The confidence cut-off is a tested rule in RelayCore. (This also settles the old open question about the
+  "may be incomplete" flag.)
+
+## Phase 4: Groups
+
+### 4.1 Each person hears their own translation. Status: not started
+- With phones linked and read-aloud on, each phone speaks the translations into its owner's own audio,
+  AirPods included. Builds on 2.1.
+- With AirPods, the mic is the AirPods' own, so each phone mostly hears its owner. That suits the existing
+  cross-talk rule.
+- **Done when:** with two phones and AirPods, each person hears only their own language.
+
+## Phase 5: Looks
+
+### 5.1 Color themes. Status: not started
+- A few full palettes plus a high-contrast one, chosen in Settings. They're built on the existing
+  `Theme.Palette` tokens, so every screen follows.
+- Every palette's text meets WCAG contrast. A test checks each palette's pairs.
+
+### 5.2 Each person's color follows them. Status: not started
+- In a shared conversation, each person's chosen accent color travels with their introduction (`Participant`,
+  version bump), so speakers are recognizable at a glance on every phone.
