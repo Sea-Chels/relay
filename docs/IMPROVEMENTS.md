@@ -112,6 +112,8 @@ Each step's status is kept up to date here.
   a refined sentence whose endings don't match the chosen level, so the app keeps the draft instead.
 - Feature-detected: phones without Apple Intelligence keep the draft. The draft shows at once, and the
   polished version replaces it when ready.
+- TranslateGemma 4B was benchmarked against Apple Translation and isn't a better translator or a good
+  fallback here (see `docs/benchmarks/translation-apple-vs-translategemma.md`).
 - The first thing to check is whether the on-device model supports Korean and is good enough. If it isn't,
   this step reports that and stops.
 
