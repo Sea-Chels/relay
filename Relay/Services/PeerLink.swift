@@ -4,9 +4,11 @@ import RelayCore
 import Synchronization
 
 /// The encrypted, offline link between phones in one conversation: Wi-Fi or Bluetooth directly between
-/// phones, no internet, no server. The host advertises under a random ID and lets in only guests who
-/// present the join code it shows. Guests connect to the host, which forwards everything between them.
-/// Names travel only inside the encrypted session, never in what's advertised to nearby devices.
+/// phones, no internet, no server. The host advertises under a random ID, only while its code is on
+/// screen, and connects only guests who present that code. A connected guest then introduces itself
+/// inside the encrypted session and waits until the host's owner lets them in; until then it gets
+/// nothing. Guests talk only to the host, which forwards everything between them. Names never appear
+/// in what's advertised to nearby devices, or in the invitation, which may not be encrypted.
 @MainActor
 @Observable
 final class PeerLink: NSObject {
@@ -15,23 +17,31 @@ final class PeerLink: NSObject {
         case hosting(code: String)
         /// Looking for the host whose code was entered.
         case joining(code: String)
+        /// Connected to the host; waiting for its owner to let this phone in.
+        case waiting
         case guest
     }
 
     enum JoinFailure: Error {
         /// No host accepted the code in time.
         case notFound
+        /// The host's owner didn't let this phone in.
+        case declined
     }
 
     private(set) var role: Role = .alone
     /// Everyone else in the conversation, by phone, in the order they arrived.
     private(set) var people: [Participant] = []
+    /// Host only: people asking to join, until its owner allows or declines them.
+    private(set) var requests: [Participant] = []
 
     typealias Peer = MCPeerID
 
     @ObservationIgnored var onMessage: ((PeerMessage) -> Void)?
     /// A guest reached this host (send it the conversation so far), or this guest reached its host.
     @ObservationIgnored var onPeerConnected: ((Peer) -> Void)?
+    /// Host only: someone asked to join (see `requests`).
+    @ObservationIgnored var onJoinRequest: ((Participant) -> Void)?
     /// This guest lost its host.
     @ObservationIgnored var onDisconnected: (() -> Void)?
     /// A guest left this host.
@@ -57,29 +67,72 @@ final class PeerLink: NSObject {
     /// Hosts this guest has an invitation out to, by link ID. A second invitation while one is pending
     /// makes Multipeer drop both.
     @ObservationIgnored private var inviting: Set<String> = []
-    /// Peers connected right now, by link ID.
+    /// Peers connected right now, by link ID, whether or not they've been let in.
     private var connected: [String: MCPeerID] = [:]
+    /// Peers in the conversation, by link ID: a guest's host, or the guests a host's owner allowed.
+    /// Only these are sent anything or heard from, besides a join request.
+    private var admitted: Set<String> = []
+    /// Host only: connected peers its owner declined; everything they send is dropped.
+    @ObservationIgnored private var refused: Set<String> = []
 
     var isLinked: Bool {
         switch role {
         case .guest: true
-        case .hosting: !connected.isEmpty
-        case .alone, .joining: false
+        case .hosting: !admitted.isEmpty
+        case .alone, .joining, .waiting: false
         }
     }
 
     func host() {
         leave()
         let code = JoinCode.generate()
-        let session = makeSession()
-        let advertiser = MCNearbyServiceAdvertiser(peer: phone, discoveryInfo: nil, serviceType: Self.serviceType)
-        advertiser.delegate = self
-        advertiser.startAdvertisingPeer()
-        self.session = session
-        self.advertiser = advertiser
-        admission.withLock { $0 = (code, session) }
+        session = makeSession()
         role = .hosting(code: code)
         Diagnostics.link.info("hosting")
+        setAdvertising(true)
+    }
+
+    /// Host only: nearby phones can find this one, and the code works, only while advertising. The
+    /// sharing screen turns it on while the code is showing; people already in stay connected.
+    func setAdvertising(_ on: Bool) {
+        guard case .hosting(let code) = role, let session else { return }
+        guard on != (advertiser != nil) else { return }
+        if on {
+            let advertiser = MCNearbyServiceAdvertiser(peer: phone, discoveryInfo: nil, serviceType: Self.serviceType)
+            advertiser.delegate = self
+            advertiser.startAdvertisingPeer()
+            self.advertiser = advertiser
+            admission.withLock { $0 = (code, session) }
+        } else {
+            admission.withLock { $0 = nil }
+            advertiser?.stopAdvertisingPeer()
+            advertiser = nil
+        }
+        Diagnostics.link.info("advertising \(on ? "on" : "off")")
+    }
+
+    /// Host only: lets someone who asked into the conversation.
+    func allow(_ phone: String) {
+        guard case .hosting = role, let index = requests.firstIndex(where: { $0.phone == phone }),
+              let peer = connected[phone]
+        else { return }
+        let person = requests.remove(at: index)
+        admitted.insert(phone)
+        Diagnostics.link.info("let a guest in, \(self.admitted.count) in")
+        // The app sends the newcomer the conversation and everyone already in it first, then everyone
+        // else learns about the newcomer.
+        onPeerConnected?(peer)
+        upsert(person)
+        send(.hello(person), to: admittedPeers.filter { $0 != peer })
+    }
+
+    /// Host only: keeps someone who asked out. They're told, and anything more from them is dropped.
+    func decline(_ phone: String) {
+        guard let index = requests.firstIndex(where: { $0.phone == phone }) else { return }
+        requests.remove(at: index)
+        refused.insert(phone)
+        if let peer = connected[phone] { send(.declined, to: [peer]) }
+        Diagnostics.link.info("declined a guest")
     }
 
     func join(code: String) {
@@ -111,20 +164,35 @@ final class PeerLink: NSObject {
         session?.disconnect()
         session = nil
         connected = [:]
+        admitted = []
+        refused = []
         inviting = []
         people = []
+        requests = []
         role = .alone
     }
 
-    /// Sends to everyone, or to `peers` only.
+    /// Sends to everyone in the conversation, or to `peers` only.
     func send(_ message: PeerMessage, to peers: [MCPeerID]? = nil) {
         guard let session else { return }
-        let targets = peers ?? Array(connected.values)
+        let targets = peers ?? admittedPeers
         guard !targets.isEmpty else { return }
         do {
             try session.send(try message.encoded(), toPeers: targets, with: .reliable)
         } catch {
             Diagnostics.link.error("send failed: \(error.localizedDescription)")
+        }
+    }
+
+    private var admittedPeers: [MCPeerID] {
+        connected.filter { admitted.contains($0.key) }.map(\.value)
+    }
+
+    private func upsert(_ person: Participant) {
+        if let index = people.firstIndex(where: { $0.phone == person.phone }) {
+            people[index] = person
+        } else {
+            people.append(person)
         }
     }
 
@@ -144,13 +212,13 @@ final class PeerLink: NSObject {
             joinDeadline?.cancel()
             browser?.stopBrowsingForPeers()
             browser = nil
-            role = .guest
-            Diagnostics.link.info("joined")
+            admitted.insert(peer.displayName)
+            role = .waiting
+            Diagnostics.link.info("connected, waiting to be let in")
             onPeerConnected?(peer)
         case .hosting:
-            Diagnostics.link.info("guest connected, \(self.connected.count) connected")
-            onPeerConnected?(peer)
-        case .alone, .guest:
+            Diagnostics.link.info("a phone connected and is asking to join")
+        case .alone, .waiting, .guest:
             break
         }
     }
@@ -166,12 +234,15 @@ final class PeerLink: NSObject {
         }
         guard connected.removeValue(forKey: peer.displayName) != nil else { return }
         switch role {
-        case .guest:
+        case .guest, .waiting:
             Diagnostics.link.info("host disconnected")
             leave()
             onDisconnected?()
         case .hosting:
-            Diagnostics.link.info("guest disconnected, \(self.connected.count) connected")
+            requests.removeAll { $0.phone == peer.displayName }
+            refused.remove(peer.displayName)
+            guard admitted.remove(peer.displayName) != nil else { return }
+            Diagnostics.link.info("guest disconnected, \(self.admitted.count) in")
             people.removeAll { $0.phone == peer.displayName }
             send(.left(phone: peer.displayName))
             onGuestLeft?()
@@ -186,23 +257,47 @@ final class PeerLink: NSObject {
             return
         }
         Diagnostics.link.info("received \(message.kind, privacy: .public)")
+        guard admitted.contains(peer.displayName) else {
+            asked(message, from: peer)
+            return
+        }
         if case .hosting = role {
             // Forward to the other guests; they aren't connected to each other.
-            send(message, to: connected.values.filter { $0 != peer })
+            send(message, to: admittedPeers.filter { $0 != peer })
         }
         switch message {
         case .hello(let participant):
-            if let index = people.firstIndex(where: { $0.phone == participant.phone }) {
-                people[index] = participant
-            } else {
-                people.append(participant)
-            }
+            upsert(participant)
         case .left(let phone):
             people.removeAll { $0.phone == phone }
-        case .conversation, .utterance:
+        case .declined:
+            Diagnostics.link.info("the host didn't let this phone in")
+            leave()
+            onJoinFailed?(.declined)
+            return
+        case .conversation:
+            if role == .waiting {
+                role = .guest
+                Diagnostics.link.info("let in")
+            }
+        case .utterance:
             break
         }
         onMessage?(message)
+    }
+
+    /// A host hears only one thing from a phone it hasn't let in: its introduction, which becomes a request.
+    private func asked(_ message: PeerMessage, from peer: MCPeerID) {
+        guard case .hosting = role, !refused.contains(peer.displayName), case .hello(let introduced) = message
+        else { return }
+        // The link ID comes from the connection, not the message, so a phone can't pose as another.
+        let person = Participant(phone: peer.displayName, name: introduced.name, language: introduced.language)
+        if let index = requests.firstIndex(where: { $0.phone == person.phone }) {
+            requests[index] = person
+        } else {
+            requests.append(person)
+            onJoinRequest?(person)
+        }
     }
 
     private func found(_ peer: MCPeerID) {
@@ -220,6 +315,7 @@ private extension PeerMessage {
         switch self {
         case .hello: "hello"
         case .left: "left"
+        case .declined: "declined"
         case .conversation(_, _, let history): "conversation of \(history.count)"
         case .utterance: "message"
         }

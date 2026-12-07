@@ -53,6 +53,14 @@ struct ConversationView: View {
             ShareView { showingShare = false }
                 .environment(model)
         }
+        // With the sharing screen closed, a request that arrived just before still needs an answer.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !showingShare, let request = model.link.requests.first {
+                JoinRequestRow(person: request)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.bottom, Theme.Spacing.s)
+            }
+        }
         .padding(.horizontal, Theme.Spacing.xl)
         .padding(.vertical, Theme.Spacing.xs)
         .overlay(alignment: .top) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }

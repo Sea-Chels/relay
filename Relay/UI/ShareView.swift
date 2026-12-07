@@ -52,7 +52,9 @@ struct ShareView: View {
         case .hosting(let code):
             hostCard(code: code)
         case .joining:
-            searchingCard
+            searchingCard(Text("Looking for the conversation nearby…"))
+        case .waiting:
+            searchingCard(Text("Waiting for the host to let you in…"))
         case .guest:
             peopleCard
             Button("Leave", role: .destructive) { model.stopSharing() }
@@ -122,12 +124,21 @@ struct ShareView: View {
                 .font(Theme.Typography.code)
                 .foregroundStyle(Theme.Palette.ink)
                 .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
+            Text("The code works only while this screen is open, and you choose who gets in.")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.muted)
+                .multilineTextAlignment(.center)
+            ForEach(link.requests, id: \.phone) { request in
+                JoinRequestRow(person: request)
+            }
             peopleList
             Button("Stop sharing", role: .destructive) { model.stopSharing() }
                 .frame(minHeight: Theme.Size.minTouchTarget)
         }
         .frame(maxWidth: .infinity)
         .card()
+        .onAppear { link.setAdvertising(true) }
+        .onDisappear { link.setAdvertising(false) }
     }
 
     private var joinCard: some View {
@@ -169,10 +180,10 @@ struct ShareView: View {
         .card()
     }
 
-    private var searchingCard: some View {
+    private func searchingCard(_ status: Text) -> some View {
         HStack(spacing: Theme.Spacing.m) {
             ProgressView()
-            Text("Looking for the conversation nearby…")
+            status
                 .font(Theme.Typography.status)
             Spacer()
             Button("Cancel") { model.stopSharing() }
@@ -234,6 +245,31 @@ struct ShareView: View {
     private static func spaced(_ code: String) -> String {
         let middle = code.index(code.startIndex, offsetBy: code.count / 2)
         return "\(code[..<middle]) \(code[middle...])"
+    }
+}
+
+/// Someone asking to join, for the host's owner to let in or keep out.
+struct JoinRequestRow: View {
+    let person: Participant
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("\(person.name) wants to join · \(person.language.info.nativeName)")
+                .font(Theme.Typography.status)
+                .foregroundStyle(Theme.Palette.ink)
+            HStack {
+                Button("Don't allow", role: .destructive) { model.link.decline(person.phone) }
+                Spacer()
+                Button("Allow") { model.link.allow(person.phone) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.Palette.indigo)
+            }
+            .frame(minHeight: Theme.Size.minTouchTarget)
+        }
+        .padding(Theme.Spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Palette.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.field))
     }
 }
 

@@ -56,6 +56,7 @@ import Testing
         for message in [
             PeerMessage.hello(Participant(phone: "p1", name: "Chel", language: .english)),
             .left(phone: "p1"),
+            .declined,
             .conversation(id: UUID(), createdAt: Date(timeIntervalSince1970: 5), history: [shared]),
             .utterance(shared),
         ] {

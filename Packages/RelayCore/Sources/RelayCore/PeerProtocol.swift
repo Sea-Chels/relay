@@ -49,12 +49,14 @@ public enum PeerMessage: Codable, Sendable, Equatable {
     case hello(Participant)
     /// Host to guests when someone leaves.
     case left(phone: String)
+    /// Host to a phone that asked to join and wasn't let in.
+    case declined
     /// Host to a guest that just joined: the conversation to join, with what was said so far.
     case conversation(id: UUID, createdAt: Date, history: [SharedUtterance])
     case utterance(SharedUtterance)
 
     /// Bumped on any change a phone running an older build couldn't read.
-    public static let version = 1
+    public static let version = 2
 
     private struct Envelope: Codable {
         let version: Int

@@ -47,8 +47,14 @@ final class AppModel {
             self?.relisten()
         }
         link.onGuestLeft = { [weak self] in self?.relisten() }
-        link.onJoinFailed = { [weak self] _ in
-            self?.notice = "Couldn't find a conversation with that code nearby."
+        link.onJoinFailed = { [weak self] failure in
+            self?.notice = switch failure {
+            case .notFound: "Couldn't find a conversation with that code nearby."
+            case .declined: "The host didn't let you in."
+            }
+        }
+        link.onJoinRequest = { person in
+            AccessibilityNotification.Announcement("\(person.name) wants to join").post()
         }
         listener.onError = { [weak self] message in self?.notice = message }
         readiness.onBecameReady = { [weak self] in self?.readinessChanged() }
@@ -145,7 +151,7 @@ final class AppModel {
         scheduleTranslations()
     }
 
-    private func heard(_ heard: ListeningController.Heard) {
+    func heard(_ heard: ListeningController.Heard) {
         let hypothesis = heard.hypothesis
         let shared = SharedUtterance(
             id: UUID(), phone: link.phone.displayName, speakerName: settings.name.isEmpty ? nil : settings.name,
@@ -199,7 +205,7 @@ final class AppModel {
             }
             let history = conversation.utterances.map(sharedCopy)
             link.send(.conversation(id: conversation.id, createdAt: conversation.createdAt, history: history), to: [peer])
-        case .guest:
+        case .waiting, .guest:
             link.send(.hello(me))
         case .alone, .joining:
             break
@@ -211,7 +217,7 @@ final class AppModel {
         switch message {
         case .hello(let participant):
             AccessibilityNotification.Announcement("\(participant.name) is in the conversation").post()
-        case .left:
+        case .left, .declined:
             break
         case .conversation(let id, let createdAt, let history):
             Task { await adopt(Conversation(id: id, createdAt: createdAt), history: history) }
@@ -224,38 +230,6 @@ final class AppModel {
             scheduleTranslations()
         }
     }
-
-    #if DEBUG
-    /// Tests sharing between a phone and the simulator with no taps: `-debugHost` starts sharing and logs
-    /// the code; `-debugJoin CODE` joins it; `-debugSay TEXT` then sends TEXT as this phone's message,
-    /// because the simulator can't recognize speech.
-    func runDebugSharing(arguments: [String]) async {
-        func value(after flag: String) -> String? {
-            arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
-        }
-        if arguments.contains("-debugHost") {
-            await hostSharedConversation()
-            if case .hosting(let code) = link.role {
-                Diagnostics.link.info("debug host code \(code, privacy: .public)")
-            }
-        }
-        if let code = value(after: "-debugJoin") {
-            joinSharedConversation(code: code)
-        }
-        if let text = value(after: "-debugSay") {
-            for _ in 0..<60 where !link.isLinked {
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-            guard link.isLinked else { return }
-            try? await Task.sleep(for: .seconds(1))
-            let end = Date.now
-            heard(ListeningController.Heard(
-                hypothesis: Hypothesis(language: seatLanguages.near, text: text, confidence: nil),
-                start: end.addingTimeInterval(-2), end: end, level: -25
-            ))
-        }
-    }
-    #endif
 
     /// A guest takes on the host's conversation; its own previous one stays in History.
     private func adopt(_ shared: Conversation, history: [SharedUtterance]) async {
