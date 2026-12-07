@@ -159,8 +159,10 @@ final class AppModel {
 
     func heard(_ heard: ListeningController.Heard) {
         let hypothesis = heard.hypothesis
+        // Names are for telling phones' owners apart: only messages said while linked carry one.
+        let speakerName = link.isLinked && !settings.name.isEmpty ? settings.name : nil
         let shared = SharedUtterance(
-            id: UUID(), phone: link.phone.displayName, speakerName: settings.name.isEmpty ? nil : settings.name,
+            id: UUID(), phone: link.phone.displayName, speakerName: speakerName,
             language: hypothesis.language, text: hypothesis.text, start: heard.start, end: heard.end, level: heard.level
         )
         record(shared)
