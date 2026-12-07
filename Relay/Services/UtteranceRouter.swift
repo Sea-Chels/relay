@@ -105,7 +105,20 @@ final class UtteranceRouter: Sendable {
         if let event { emit.yield(event) }
     }
 
+    /// Ends the event stream. Call after the mic tap is removed. A sentence still being spoken is closed
+    /// as if the speaker had paused, so stopping keeps what was said instead of dropping it.
     func finish() {
+        let closing: Event? = state.withLock { state in
+            guard state.detector.isSpeaking else { return nil }
+            let end = state.clock
+            Diagnostics.audio.info("speech cut off at \(end, format: .fixed(precision: 2))s by stop")
+            return .speechEnded(
+                start: state.utteranceStart, speechSeconds: max(0, state.clock - state.speechOnset),
+                finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
+                samples: state.recorder.samples
+            )
+        }
+        if let closing { emit.yield(closing) }
         emit.finish()
     }
 

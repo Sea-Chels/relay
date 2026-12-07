@@ -27,7 +27,8 @@ final class ListeningController {
     @ObservationIgnored private var lifecycle: Task<Void, Never>?
     /// Keeps utterances reaching the transcript in the order they were spoken.
     @ObservationIgnored private var resolving: Task<Void, Never>?
-    /// Bumped on every start/stop so work from an older run is discarded.
+    /// Bumped on every start/stop. An older run's events no longer change `state`, and a start abandoned
+    /// mid-open is discarded; sentences it already heard still finish.
     @ObservationIgnored private var run = 0
 
     func start(languages: [LanguageID]) {
@@ -66,9 +67,6 @@ final class ListeningController {
     func stop() {
         run += 1
         state = .off
-        // Events already queued must not reach `handle` after this: a late "speech started" would show
-        // the hearing indicator with nothing left to end it.
-        events?.cancel()
         let previous = lifecycle
         lifecycle = Task {
             await previous?.value
@@ -115,19 +113,22 @@ final class ListeningController {
         let run = run
         events = Task { [weak self] in
             for await event in router.events {
-                guard let self, run == self.run else { return }
-                handle(event)
+                guard let self else { return }
+                handle(event, current: run == self.run)
             }
         }
         try microphone.start(into: router, format: format)
     }
 
+    /// Stopping finishes what was heard: the sentence in progress is closed, and every heard sentence is
+    /// read, resolved and handed on before the recognizers close.
     private func teardown() async {
         microphone.stop()
         router?.finish()
         router = nil
-        events?.cancel()
+        await events?.value
         events = nil
+        await resolving?.value
         let closing = streams
         streams = []
         for stream in closing {
@@ -135,12 +136,14 @@ final class ListeningController {
         }
     }
 
-    private func handle(_ event: UtteranceRouter.Event) {
+    /// `current` is false for events that arrive after a stop: they must not bring back the hearing
+    /// indicator, but a finished sentence is still resolved.
+    private func handle(_ event: UtteranceRouter.Event, current: Bool) {
         switch event {
         case .speechStarted:
-            state = .hearing
+            if current { state = .hearing }
         case .speechEnded(let start, let speechSeconds, let finalizeThrough, let samples):
-            state = .listening
+            if current { state = .listening }
             resolve(from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples)
         }
     }
@@ -154,7 +157,6 @@ final class ListeningController {
         let detectorLoad = self.detectorLoad
         let began = ContinuousClock.now
         let previous = resolving
-        let run = run
         resolving = Task {
             async let vote = Self.spokenVote(detectorLoad, samples: samples, languages: languages)
             async let rise = Self.finalRise(of: samples)
@@ -221,7 +223,7 @@ final class ListeningController {
                 resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
                 \(Diagnostics.milliseconds(since: began)) ms after speech ended
                 """)
-            guard run == self.run, let winner else { return }
+            guard let winner else { return }
             onUtterance?(winner)
         }
     }
