@@ -30,4 +30,9 @@ public struct SeatLanguages: Codable, Equatable, Sendable {
     }
 
     public var all: [LanguageID] { Seat.allCases.map { self[$0] } }
+
+    /// The seat whose reader speaks `language`, preferring the near seat when both do.
+    public func seat(for language: LanguageID) -> Seat? {
+        Seat.allCases.first { self[$0] == language }
+    }
 }

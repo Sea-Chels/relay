@@ -91,7 +91,7 @@ import Testing
         for language in LanguageID.allCases {
             let info = language.info
             #expect(!info.nativeName.isEmpty && !info.speechLocaleID.isEmpty && !info.translationCode.isEmpty)
-            #expect(!info.prompts.holdToTalk.isEmpty && !info.prompts.didNotCatch.isEmpty)
+            #expect(!info.prompts.listening.isEmpty && !info.prompts.needsDownload.isEmpty)
         }
     }
 }

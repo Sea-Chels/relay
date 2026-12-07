@@ -16,6 +16,16 @@ public enum Requirement: Hashable, Sendable {
         }
         return [.microphone] + unique.map(Requirement.speech) + pairs
     }
+
+    public func involves(_ language: LanguageID) -> Bool {
+        switch self {
+        case .microphone: false
+        case .speech(let spoken): spoken == language
+        case .translation(let source, let target): source == language || target == language
+        }
+    }
+
+    public var isDownload: Bool { self != .microphone }
 }
 
 public enum RequirementStatus: Sendable, Equatable {
@@ -23,9 +33,15 @@ public enum RequirementStatus: Sendable, Equatable {
     case ready
     /// User can fix it now: grant permission or download (needs a connection once).
     case needsAction
-    case working
+    /// Downloading or waiting on a system prompt; progress is 0...1 when the system reports it.
+    case working(progress: Double?)
     /// Can't be fixed in-app: unsupported language/device, or permission denied in Settings.
     case unavailable
+
+    public var isWorking: Bool {
+        if case .working = self { return true }
+        return false
+    }
 }
 
 public struct ReadinessReport: Sendable, Equatable {
@@ -51,5 +67,23 @@ public struct ReadinessReport: Sendable, Equatable {
 
     public var isChecking: Bool {
         requirements.contains { status(of: $0) == .checking }
+    }
+
+    /// Downloads involving `language` that aren't on the device yet.
+    public func missingDownloads(for language: LanguageID) -> [Requirement] {
+        requirements.filter { $0.involves(language) && status(of: $0) != .ready }
+    }
+
+    /// Combined progress across `requirements`: ready counts as 1, unknown progress as 0.
+    public func progress(of requirements: [Requirement]) -> Double {
+        guard !requirements.isEmpty else { return 1 }
+        let total = requirements.reduce(0.0) { sum, requirement in
+            switch status(of: requirement) {
+            case .ready: sum + 1
+            case .working(let progress): sum + (progress ?? 0)
+            default: sum
+            }
+        }
+        return total / Double(requirements.count)
     }
 }

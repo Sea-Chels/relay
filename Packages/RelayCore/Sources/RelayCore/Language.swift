@@ -15,37 +15,37 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
         case .english:
             LanguageInfo(
                 nativeName: "English", englishName: "English",
-                speechLocaleID: "en-US", translationCode: "en",
+                speechLocaleID: "en-US", translationCode: "en", script: .latin,
                 prompts: SeatPrompts(
-                    holdToTalk: "Hold to talk", listening: "Listening…", translating: "Translating…",
-                    couldNotTranslate: "Couldn't translate", didNotCatch: "Didn't catch that. Try again."
+                    listening: "Listening…", translating: "Translating…", couldNotTranslate: "Couldn't translate",
+                    needsDownload: "English needs a one-time download", download: "Download"
                 )
             )
         case .korean:
             LanguageInfo(
                 nativeName: "한국어", englishName: "Korean",
-                speechLocaleID: "ko-KR", translationCode: "ko",
+                speechLocaleID: "ko-KR", translationCode: "ko", script: .hangul,
                 prompts: SeatPrompts(
-                    holdToTalk: "누르고 말하세요", listening: "듣고 있어요…", translating: "번역 중…",
-                    couldNotTranslate: "번역하지 못했어요", didNotCatch: "잘 못 들었어요. 다시 말해 주세요."
+                    listening: "듣고 있어요…", translating: "번역 중…", couldNotTranslate: "번역하지 못했어요",
+                    needsDownload: "한국어는 한 번 다운로드해야 해요", download: "다운로드"
                 )
             )
         case .spanish:
             LanguageInfo(
                 nativeName: "Español", englishName: "Spanish",
-                speechLocaleID: "es-MX", translationCode: "es",
+                speechLocaleID: "es-MX", translationCode: "es", script: .latin,
                 prompts: SeatPrompts(
-                    holdToTalk: "Mantén pulsado para hablar", listening: "Escuchando…", translating: "Traduciendo…",
-                    couldNotTranslate: "No se pudo traducir", didNotCatch: "No te entendí. Inténtalo de nuevo."
+                    listening: "Escuchando…", translating: "Traduciendo…", couldNotTranslate: "No se pudo traducir",
+                    needsDownload: "Español necesita una descarga única", download: "Descargar"
                 )
             )
         case .mandarin:
             LanguageInfo(
                 nativeName: "普通话", englishName: "Mandarin",
-                speechLocaleID: "zh-CN", translationCode: "zh-Hans",
+                speechLocaleID: "zh-CN", translationCode: "zh-Hans", script: .han,
                 prompts: SeatPrompts(
-                    holdToTalk: "按住说话", listening: "正在聆听…", translating: "翻译中…",
-                    couldNotTranslate: "无法翻译", didNotCatch: "没听清，请再说一遍。"
+                    listening: "正在聆听…", translating: "翻译中…", couldNotTranslate: "无法翻译",
+                    needsDownload: "普通话需要下载一次", download: "下载"
                 )
             )
         case .cantonese:
@@ -53,10 +53,10 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
             // Traditional characters, so translation reads and writes Traditional Chinese.
             LanguageInfo(
                 nativeName: "粵語", englishName: "Cantonese",
-                speechLocaleID: "zh-HK", translationCode: "zh-Hant",
+                speechLocaleID: "zh-HK", translationCode: "zh-Hant", script: .han,
                 prompts: SeatPrompts(
-                    holdToTalk: "㩒住講嘢", listening: "聽緊…", translating: "翻譯緊…",
-                    couldNotTranslate: "翻譯唔到", didNotCatch: "聽唔清楚，請再講多次。"
+                    listening: "聽緊…", translating: "翻譯緊…", couldNotTranslate: "翻譯唔到",
+                    needsDownload: "粵語需要下載一次", download: "下載"
                 )
             )
         }
@@ -70,6 +70,8 @@ public struct LanguageInfo: Sendable, Equatable {
     public let speechLocaleID: String
     /// BCP-47 language for the Translation framework.
     public let translationCode: String
+    /// The writing system this language's transcripts use; a strong hint when resolving which language was spoken.
+    public let script: Script
     public let prompts: SeatPrompts
 
     public var speechLocale: Locale { Locale(identifier: speechLocaleID) }
@@ -78,9 +80,9 @@ public struct LanguageInfo: Sendable, Equatable {
 
 /// Short UI strings shown to the person reading a seat, in that seat's language.
 public struct SeatPrompts: Sendable, Equatable {
-    public let holdToTalk: String
     public let listening: String
     public let translating: String
     public let couldNotTranslate: String
-    public let didNotCatch: String
+    public let needsDownload: String
+    public let download: String
 }

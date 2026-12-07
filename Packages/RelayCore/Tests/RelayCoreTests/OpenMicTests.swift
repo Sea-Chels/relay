@@ -1,0 +1,144 @@
+import Testing
+@testable import RelayCore
+
+/// Feeds a level for `seconds` in 20 ms buffers (about what a 1024-frame tap delivers at 48 kHz).
+private func feed(
+    _ vad: inout VoiceActivityDetector, level: Float, seconds: Double
+) -> [VoiceActivityDetector.Event] {
+    let step = 0.02
+    return (0..<Int((seconds / step).rounded())).compactMap { _ in vad.process(level: level, duration: step) }
+}
+
+@Suite struct VoiceActivityDetectorTests {
+    @Test func speechOverQuietRoomIsOneUtterance() {
+        var vad = VoiceActivityDetector()
+        #expect(feed(&vad, level: -65, seconds: 1).isEmpty)
+        #expect(feed(&vad, level: -30, seconds: 2) == [.started])
+        #expect(feed(&vad, level: -65, seconds: 1) == [.ended])
+    }
+
+    @Test func shortPausesInsideASentenceDontSplitIt() {
+        var vad = VoiceActivityDetector()
+        _ = feed(&vad, level: -65, seconds: 1)
+        var events = feed(&vad, level: -30, seconds: 1)
+        events += feed(&vad, level: -65, seconds: 0.3)
+        events += feed(&vad, level: -30, seconds: 1)
+        #expect(events == [.started])
+    }
+
+    @Test func clicksShorterThanOnsetAreIgnored() {
+        var vad = VoiceActivityDetector()
+        _ = feed(&vad, level: -65, seconds: 1)
+        #expect(feed(&vad, level: -20, seconds: 0.06).isEmpty)
+        #expect(feed(&vad, level: -65, seconds: 1).isEmpty)
+    }
+
+    @Test func steadyBackgroundNoiseBecomesTheFloor() {
+        var vad = VoiceActivityDetector()
+        let cafe: Float = -38
+        let events = feed(&vad, level: cafe, seconds: 20)
+        #expect(events.count <= 2)
+        #expect(!vad.isSpeaking)
+        #expect(abs(vad.noiseFloor - cafe) < 1)
+        #expect(feed(&vad, level: cafe + 15, seconds: 1) == [.started])
+    }
+
+    @Test func longMonologueIsCutAtMaxUtterance() {
+        var vad = VoiceActivityDetector()
+        _ = feed(&vad, level: -65, seconds: 1)
+        var events: [VoiceActivityDetector.Event] = []
+        // Syllables with short dips between them, as in real continuous speech.
+        for _ in 0..<40 {
+            events += feed(&vad, level: -25, seconds: 0.3)
+            events += feed(&vad, level: -60, seconds: 0.1)
+        }
+        #expect(events == [.started, .ended, .started])
+    }
+
+    @Test func ignoresUnusableInput() {
+        var vad = VoiceActivityDetector()
+        #expect(vad.process(level: .nan, duration: 0.02) == nil)
+        #expect(vad.process(level: -10, duration: 0) == nil)
+    }
+}
+
+@Suite struct LanguageResolverTests {
+    private let noPlausibility: (String, LanguageID) -> Double = { _, _ in 0 }
+
+    @Test func confidentHangulBeatsUnsureEnglishGuess() {
+        let korean = Hypothesis(language: .korean, text: "안녕하세요 만나서 반가워요", confidence: 0.9)
+        let english = Hypothesis(language: .english, text: "Anyone has a yo", confidence: 0.35)
+        #expect(LanguageResolver.resolve([english, korean], plausibility: noPlausibility) == korean)
+    }
+
+    @Test func confidentEnglishBeatsUnsureKoreanGuess() {
+        let english = Hypothesis(language: .english, text: "Where is the train station?", confidence: 0.92)
+        let korean = Hypothesis(language: .korean, text: "웨얼 이즈 더", confidence: 0.3)
+        #expect(LanguageResolver.resolve([korean, english], plausibility: noPlausibility) == english)
+    }
+
+    @Test func wrongScriptOutputLosesAtEqualConfidence() {
+        let korean = Hypothesis(language: .korean, text: "OK", confidence: 0.6)
+        let english = Hypothesis(language: .english, text: "OK", confidence: 0.6)
+        #expect(LanguageResolver.resolve([korean, english], plausibility: noPlausibility) == english)
+    }
+
+    @Test func emptyReadingsAreIgnored() {
+        let english = Hypothesis(language: .english, text: "Thanks", confidence: 0.8)
+        let korean = Hypothesis(language: .korean, text: "  ", confidence: 0.99)
+        #expect(LanguageResolver.resolve([korean, english], plausibility: noPlausibility) == english)
+    }
+
+    @Test func lowScoringNoiseResolvesToNothing() {
+        let english = Hypothesis(language: .english, text: "Hm", confidence: 0.1)
+        let korean = Hypothesis(language: .korean, text: "음", confidence: 0.1)
+        #expect(LanguageResolver.resolve([english, korean], plausibility: noPlausibility) == nil)
+        #expect(LanguageResolver.resolve([], plausibility: noPlausibility) == nil)
+    }
+
+    @Test func plausibilityUsesOnDeviceTextClassifier() {
+        let sentence = "I would like to order two coffees, please."
+        #expect(LanguageResolver.plausibility(of: sentence, as: .english) > 0.8)
+        #expect(LanguageResolver.plausibility(of: sentence, as: .korean) < 0.1)
+        #expect(LanguageResolver.plausibility(of: "커피 두 잔 주세요", as: .korean) > 0.8)
+    }
+
+    @Test func scriptShareCountsOnlyLetters() {
+        #expect(Script.hangul.share(in: "안녕! 123") == 1)
+        #expect(Script.latin.share(in: "안녕 hi") == 0.5)
+        #expect(Script.han.share(in: "你好") == 1)
+        #expect(Script.latin.share(in: "123 !?") == 0)
+    }
+}
+
+@Suite struct OpenMicSupportTests {
+    @Test func rmsDecibelsOfKnownSignals() {
+        #expect(AudioMath.rmsDecibels(of: [Float]()) == AudioMath.silenceDecibels)
+        #expect(AudioMath.rmsDecibels(of: [Float](repeating: 0, count: 64)) == AudioMath.silenceDecibels)
+        #expect(abs(AudioMath.rmsDecibels(of: [Float](repeating: 1, count: 64))) < 0.001)
+        #expect(abs(AudioMath.rmsDecibels(of: [Float](repeating: 0.1, count: 64)) + 20) < 0.001)
+    }
+
+    @Test func utteranceLanguageMapsToItsSeat() {
+        let seats = SeatLanguages(near: .english, far: .korean)
+        #expect(seats.seat(for: .korean) == .far)
+        #expect(seats.seat(for: .english) == .near)
+        #expect(seats.seat(for: .spanish) == nil)
+        #expect(SeatLanguages(near: .korean, far: .korean).seat(for: .korean) == .near)
+    }
+
+    @Test func missingDownloadsAndProgressPerLanguage() {
+        var report = ReadinessReport(requirements: Requirement.all(for: [.english, .korean]))
+        report.set(.ready, for: .microphone)
+        report.set(.ready, for: .speech(.english))
+        report.set(.working(progress: 0.5), for: .speech(.korean))
+        report.set(.ready, for: .translation(from: .english, to: .korean))
+        report.set(.needsAction, for: .translation(from: .korean, to: .english))
+
+        let missing = report.missingDownloads(for: .korean)
+        #expect(missing == [.speech(.korean), .translation(from: .korean, to: .english)])
+        #expect(report.missingDownloads(for: .english) == [.translation(from: .korean, to: .english)])
+        #expect(report.progress(of: missing) == 0.25)
+        #expect(report.progress(of: []) == 1)
+    }
+}

@@ -1,0 +1,84 @@
+import Foundation
+import NaturalLanguage
+
+/// One recognizer's reading of an utterance. In open-mic mode every seated language
+/// transcribes the same audio, and the resolver decides which reading is real.
+public struct Hypothesis: Sendable, Equatable {
+    public let language: LanguageID
+    public let text: String
+    /// Mean per-word recognizer confidence, 0...1; nil when the recognizer didn't report one.
+    public let confidence: Double?
+
+    public init(language: LanguageID, text: String, confidence: Double?) {
+        self.language = language
+        self.text = text
+        self.confidence = confidence
+    }
+}
+
+public enum Script: Sendable {
+    case latin, hangul, han
+
+    func contains(_ scalar: Unicode.Scalar) -> Bool {
+        switch self {
+        case .latin:
+            return ("A"..."Z").contains(scalar) || ("a"..."z").contains(scalar)
+                || (0x00C0...0x024F).contains(scalar.value)
+        case .hangul:
+            return (0xAC00...0xD7AF).contains(scalar.value) || (0x1100...0x11FF).contains(scalar.value)
+                || (0x3130...0x318F).contains(scalar.value)
+        case .han:
+            return (0x4E00...0x9FFF).contains(scalar.value) || (0x3400...0x4DBF).contains(scalar.value)
+                || (0xF900...0xFAFF).contains(scalar.value)
+        }
+    }
+
+    /// Share of the text's letters written in this script; 0 when the text has no letters.
+    public func share(in text: String) -> Double {
+        let letters = text.unicodeScalars.filter(\.properties.isAlphabetic)
+        guard !letters.isEmpty else { return 0 }
+        return Double(letters.filter(contains).count) / Double(letters.count)
+    }
+}
+
+public enum LanguageResolver {
+    public struct Weights: Sendable {
+        public var confidence = 0.5
+        public var plausibility = 0.3
+        public var script = 0.2
+        /// Below this the "utterance" is most likely a cough, laugh or background noise.
+        public var minimumScore = 0.3
+
+        public init() {}
+    }
+
+    /// Used when a recognizer reports no confidence: neutral, neither helps nor hurts.
+    static let unknownConfidence = 0.5
+
+    /// How strongly a text reads as `language` to Apple's on-device text classifier, 0...1.
+    public static func plausibility(of text: String, as language: LanguageID) -> Double {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        let hypotheses = recognizer.languageHypotheses(withMaximum: 10)
+        return hypotheses[NLLanguage(rawValue: language.info.translationCode)] ?? 0
+    }
+
+    public static func score(_ hypothesis: Hypothesis, plausibility: Double, weights: Weights = Weights()) -> Double {
+        weights.confidence * (hypothesis.confidence ?? unknownConfidence)
+            + weights.plausibility * plausibility
+            + weights.script * hypothesis.language.info.script.share(in: hypothesis.text)
+    }
+
+    /// The most believable non-empty reading, or nil when none clears the noise bar.
+    public static func resolve(
+        _ hypotheses: [Hypothesis],
+        plausibility: (String, LanguageID) -> Double = plausibility(of:as:),
+        weights: Weights = Weights()
+    ) -> Hypothesis? {
+        let scored = hypotheses
+            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .map { ($0, score($0, plausibility: plausibility($0.text, $0.language), weights: weights)) }
+        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 >= weights.minimumScore else { return nil }
+        return best.0
+    }
+}
