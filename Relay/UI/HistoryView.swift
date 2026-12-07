@@ -59,7 +59,7 @@ struct HistoryView: View {
                                 deleteError = "Couldn't delete a conversation: \(error.localizedDescription)"
                             }
                         }
-                        if let deleteError { AccessibilityNotification.Announcement(deleteError).post() }
+                        if let deleteError { Announcer.say(deleteError) }
                     }
                 }
             } footer: {

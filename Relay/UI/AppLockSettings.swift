@@ -162,6 +162,6 @@ private struct PinEntrySheet: View {
 
     private func show(_ text: String) {
         message = text
-        AccessibilityNotification.Announcement(text).post()
+        Announcer.say(text)
     }
 }

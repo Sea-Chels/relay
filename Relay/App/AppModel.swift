@@ -55,7 +55,7 @@ final class AppModel {
             }
         }
         link.onJoinRequest = { person in
-            AccessibilityNotification.Announcement("\(person.name) wants to join").post()
+            Announcer.say("\(person.name) wants to join")
         }
         listener.onError = { [weak self] message in self?.notice = message }
         readiness.onBecameReady = { [weak self] in self?.readinessChanged() }
@@ -221,7 +221,7 @@ final class AppModel {
     private func received(_ message: PeerMessage) {
         switch message {
         case .hello(let participant):
-            AccessibilityNotification.Announcement("\(participant.name) is in the conversation").post()
+            Announcer.say("\(participant.name) is in the conversation")
         case .left, .declined:
             break
         case .conversation(let id, let createdAt, let history):
@@ -336,7 +336,7 @@ final class AppModel {
         guard job.target == seatLanguages.near,
               conversation.utterances.last(where: { $0.seat == .far })?.id == job.key.utteranceID
         else { return }
-        AccessibilityNotification.Announcement(result.text).post()
+        Announcer.say(result.text)
     }
 
     // MARK: Settings

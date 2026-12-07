@@ -67,7 +67,7 @@ struct LockView: View {
             case .mustWait(let until):
                 waitUntil = until
             }
-            if let message { AccessibilityNotification.Announcement(message).post() }
+            if let message { Announcer.say(message) }
         }
     }
 }
