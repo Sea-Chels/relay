@@ -77,15 +77,17 @@ struct SetupView: View {
     }
 
     private var layoutCard: some View {
-        Toggle(isOn: Binding(get: { model.settings.sameDirection }, set: { model.setSameDirection($0) })) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Both sides face the same way").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
-                Text("For sitting side by side. Off flips the top half for someone across the table.")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("Layout").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
+            Picker("Layout", selection: Binding(get: { model.settings.layout }, set: { model.setLayout($0) })) {
+                ForEach(ConversationLayout.allCases) { layout in
+                    Text(layout.label).tag(layout)
+                }
             }
+            .pickerStyle(.segmented)
+            Text(model.settings.layout.detail)
+                .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
         }
-        .tint(Theme.Palette.indigo)
-        .frame(minHeight: Theme.Size.minTouchTarget)
         .card()
     }
 

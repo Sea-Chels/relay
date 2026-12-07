@@ -1,9 +1,8 @@
 import RelayCore
 import SwiftUI
 
-/// The split screen: the far seat is drawn upside down so the person across the table reads it,
-/// unless both people sit on the same side (`sameDirection`). One mic orb in the middle starts and
-/// stops open-mic listening for both.
+/// The conversation screen in the chosen layout: a split screen (the far seat upside down when face to
+/// face) or one chat. One mic orb starts and stops open-mic listening for both people.
 struct ConversationView: View {
     let onOpenSettings: () -> Void
     @Environment(AppModel.self) private var model
@@ -12,12 +11,17 @@ struct ConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SeatPanel(seat: .far)
-                .rotationEffect(.degrees(model.settings.sameDirection ? 0 : 180))
-                .animation(Theme.Motion.settle, value: model.settings.sameDirection)
-            controlBar
-            SeatPanel(seat: .near)
+            if model.settings.layout == .singleChat {
+                SingleChatView()
+                controlBar
+            } else {
+                SeatPanel(seat: .far)
+                    .rotationEffect(.degrees(model.settings.layout == .faceToFace ? 180 : 0))
+                controlBar
+                SeatPanel(seat: .near)
+            }
         }
+        .animation(Theme.Motion.settle, value: model.settings.layout)
         .background(Theme.Palette.canvas.ignoresSafeArea())
     }
 
@@ -38,7 +42,11 @@ struct ConversationView: View {
         .padding(.horizontal, Theme.Spacing.xl)
         .padding(.vertical, Theme.Spacing.xs)
         .overlay(alignment: .top) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
-        .overlay(alignment: .bottom) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
+        .overlay(alignment: .bottom) {
+            if model.settings.layout != .singleChat {
+                Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1)
+            }
+        }
     }
 
     private var sideButtons: some View {

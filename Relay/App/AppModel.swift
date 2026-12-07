@@ -167,8 +167,8 @@ final class AppModel {
 
     // MARK: Settings
 
-    func setSameDirection(_ sameDirection: Bool) {
-        settings.sameDirection = sameDirection
+    func setLayout(_ layout: ConversationLayout) {
+        settings.layout = layout
         saveSettings()
     }
 

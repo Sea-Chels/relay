@@ -15,6 +15,7 @@ struct SeatPanel: View {
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
             LanguagePicker(seat: seat, selection: language) { model.setLanguage($0, for: seat) }
+                .frame(maxWidth: .infinity, alignment: .leading)
             DownloadBanner(language: language)
             transcript
             if seat == .near, let notice = model.notice {
@@ -77,7 +78,7 @@ struct SeatPanel: View {
 
 /// Shown in both halves while someone is speaking: neutral and centered, because which side the
 /// words belong to is only decided once the sentence ends.
-private struct HearingIndicator: View {
+struct HearingIndicator: View {
     let label: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bouncing = false
@@ -108,7 +109,7 @@ private struct HearingIndicator: View {
 }
 
 /// The seat's language as a dropdown: the selected language in the seat's colour, every option in its own script.
-private struct LanguagePicker: View {
+struct LanguagePicker: View {
     let seat: Seat
     let selection: LanguageID
     let onSelect: (LanguageID) -> Void
@@ -136,14 +137,13 @@ private struct LanguagePicker: View {
             .frame(minHeight: Theme.Size.minTouchTarget)
             .background(Theme.accent(seat), in: Capsule())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityLabel(seat == .near ? "Your language" : "Other person's language")
         .accessibilityValue(selection.info.englishName)
     }
 }
 
 /// Tells this seat's reader, in their own language, that their language still needs downloading.
-private struct DownloadBanner: View {
+struct DownloadBanner: View {
     let language: LanguageID
     @Environment(AppModel.self) private var model
 
