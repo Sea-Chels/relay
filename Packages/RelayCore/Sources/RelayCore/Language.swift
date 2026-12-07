@@ -15,7 +15,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
         case .english:
             LanguageInfo(
                 nativeName: "English", englishName: "English",
-                speechLocaleID: "en-US", translationCode: "en", script: .latin,
+                speechLocaleID: "en-US", translationCode: "en", script: .latin, lettersPerSecond: 11,
                 prompts: SeatPrompts(
                     listening: "Listening…", translating: "Translating…", couldNotTranslate: "Couldn't translate",
                     needsDownload: "English needs a one-time download", download: "Download"
@@ -24,7 +24,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
         case .korean:
             LanguageInfo(
                 nativeName: "한국어", englishName: "Korean",
-                speechLocaleID: "ko-KR", translationCode: "ko", script: .hangul,
+                speechLocaleID: "ko-KR", translationCode: "ko", script: .hangul, lettersPerSecond: 6,
                 prompts: SeatPrompts(
                     listening: "듣고 있어요…", translating: "번역 중…", couldNotTranslate: "번역하지 못했어요",
                     needsDownload: "한국어는 한 번 다운로드해야 해요", download: "다운로드"
@@ -33,7 +33,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
         case .spanish:
             LanguageInfo(
                 nativeName: "Español", englishName: "Spanish",
-                speechLocaleID: "es-MX", translationCode: "es", script: .latin,
+                speechLocaleID: "es-MX", translationCode: "es", script: .latin, lettersPerSecond: 12,
                 prompts: SeatPrompts(
                     listening: "Escuchando…", translating: "Traduciendo…", couldNotTranslate: "No se pudo traducir",
                     needsDownload: "Español necesita una descarga única", download: "Descargar"
@@ -42,7 +42,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
         case .mandarin:
             LanguageInfo(
                 nativeName: "普通话", englishName: "Mandarin",
-                speechLocaleID: "zh-CN", translationCode: "zh-Hans", script: .han,
+                speechLocaleID: "zh-CN", translationCode: "zh-Hans", script: .han, lettersPerSecond: 4.5,
                 prompts: SeatPrompts(
                     listening: "正在聆听…", translating: "翻译中…", couldNotTranslate: "无法翻译",
                     needsDownload: "普通话需要下载一次", download: "下载"
@@ -53,7 +53,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
             // Traditional characters, so translation reads and writes Traditional Chinese.
             LanguageInfo(
                 nativeName: "粵語", englishName: "Cantonese",
-                speechLocaleID: "zh-HK", translationCode: "zh-Hant", script: .han,
+                speechLocaleID: "zh-HK", translationCode: "zh-Hant", script: .han, lettersPerSecond: 5,
                 prompts: SeatPrompts(
                     listening: "聽緊…", translating: "翻譯緊…", couldNotTranslate: "翻譯唔到",
                     needsDownload: "粵語需要下載一次", download: "下載"
@@ -72,6 +72,9 @@ public struct LanguageInfo: Sendable, Equatable {
     public let translationCode: String
     /// The writing system this language's transcripts use; a strong hint when resolving which language was spoken.
     public let script: Script
+    /// Typical letters (Hangul/Han: syllables) per second of natural speech; tells a full
+    /// transcript from a recognizer that only caught a fragment.
+    public let lettersPerSecond: Double
     public let prompts: SeatPrompts
 
     public var speechLocale: Locale { Locale(identifier: speechLocaleID) }

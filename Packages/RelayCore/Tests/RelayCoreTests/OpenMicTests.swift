@@ -14,7 +14,16 @@ private func feed(
         var vad = VoiceActivityDetector()
         #expect(feed(&vad, level: -65, seconds: 1).isEmpty)
         #expect(feed(&vad, level: -30, seconds: 2) == [.started])
-        #expect(feed(&vad, level: -65, seconds: 1) == [.ended])
+        #expect(feed(&vad, level: -65, seconds: 1.5) == [.ended])
+    }
+
+    @Test func oneSecondThinkingPauseDoesNotSplitASentence() {
+        var vad = VoiceActivityDetector()
+        _ = feed(&vad, level: -65, seconds: 1)
+        var events = feed(&vad, level: -30, seconds: 1.5)
+        events += feed(&vad, level: -65, seconds: 1.0)
+        events += feed(&vad, level: -30, seconds: 1.5)
+        #expect(events == [.started])
     }
 
     @Test func shortPausesInsideASentenceDontSplitIt() {
@@ -68,19 +77,19 @@ private func feed(
     @Test func confidentHangulBeatsUnsureEnglishGuess() {
         let korean = Hypothesis(language: .korean, text: "안녕하세요 만나서 반가워요", confidence: 0.9)
         let english = Hypothesis(language: .english, text: "Anyone has a yo", confidence: 0.35)
-        #expect(LanguageResolver.resolve([english, korean], plausibility: noPlausibility) == korean)
+        #expect(LanguageResolver.resolve([english, korean], speechSeconds: 1.5, plausibility: noPlausibility) == korean)
     }
 
     @Test func confidentEnglishBeatsUnsureKoreanGuess() {
         let english = Hypothesis(language: .english, text: "Where is the train station?", confidence: 0.92)
         let korean = Hypothesis(language: .korean, text: "웨얼 이즈 더", confidence: 0.3)
-        #expect(LanguageResolver.resolve([korean, english], plausibility: noPlausibility) == english)
+        #expect(LanguageResolver.resolve([korean, english], speechSeconds: 1.5, plausibility: noPlausibility) == english)
     }
 
     @Test func wrongScriptOutputLosesAtEqualConfidence() {
         let korean = Hypothesis(language: .korean, text: "OK", confidence: 0.6)
         let english = Hypothesis(language: .english, text: "OK", confidence: 0.6)
-        #expect(LanguageResolver.resolve([korean, english], plausibility: noPlausibility) == english)
+        #expect(LanguageResolver.resolve([korean, english], speechSeconds: 1.5, plausibility: noPlausibility) == english)
     }
 
     /// Readings captured on an iPhone 16 Pro: the English recognizer's confidence is what separates them.
@@ -94,28 +103,42 @@ private func feed(
             Hypothesis(language: .english, text: "Anyone has a", confidence: 0.44),
             Hypothesis(language: .korean, text: "안녕하세요 반가워요", confidence: 0.61),
         ]
-        #expect(LanguageResolver.resolve(englishSpoken, plausibility: hangulAlwaysLooksKorean)?.language == .english)
-        #expect(LanguageResolver.resolve(koreanSpoken, plausibility: hangulAlwaysLooksKorean)?.language == .korean)
+        #expect(LanguageResolver.resolve(englishSpoken, speechSeconds: 1.5, plausibility: hangulAlwaysLooksKorean)?.language == .english)
+        #expect(LanguageResolver.resolve(koreanSpoken, speechSeconds: 1.5, plausibility: hangulAlwaysLooksKorean)?.language == .korean)
+    }
+
+    /// Also from the device: the Korean recognizer caught a 3-syllable fragment of an English sentence at 0.91.
+    @Test func confidentFragmentLosesToFullTranscript() {
+        let fragment = Hypothesis(language: .korean, text: "오케이", confidence: 0.91)
+        let full = Hypothesis(language: .english, text: "Sounds good to me", confidence: 0.83)
+        #expect(LanguageResolver.resolve([fragment, full], speechSeconds: 1.1)?.language == .english)
+    }
+
+    @Test func coverageComparesLettersToTypicalSpeakingRate() {
+        let english = Hypothesis(language: .english, text: "Hello there", confidence: 0.8)
+        #expect(LanguageResolver.coverage(of: english, speechSeconds: 1) == 10.0 / 11.0)
+        #expect(LanguageResolver.coverage(of: english, speechSeconds: 0.1) == 1)
+        #expect(LanguageResolver.coverage(of: english, speechSeconds: 0) == 0)
     }
 
     @Test func classifierBreaksTiesBetweenSameScriptLanguages() {
         let english = Hypothesis(language: .english, text: "Dónde está la estación", confidence: 0.7)
         let spanish = Hypothesis(language: .spanish, text: "Dónde está la estación", confidence: 0.68)
         let korean = Hypothesis(language: .korean, text: "돈데", confidence: 0.3)
-        #expect(LanguageResolver.resolve([english, spanish, korean])?.language == .spanish)
+        #expect(LanguageResolver.resolve([english, spanish, korean], speechSeconds: 1.5)?.language == .spanish)
     }
 
     @Test func emptyReadingsAreIgnored() {
         let english = Hypothesis(language: .english, text: "Thanks", confidence: 0.8)
         let korean = Hypothesis(language: .korean, text: "  ", confidence: 0.99)
-        #expect(LanguageResolver.resolve([korean, english], plausibility: noPlausibility) == english)
+        #expect(LanguageResolver.resolve([korean, english], speechSeconds: 1.5, plausibility: noPlausibility) == english)
     }
 
     @Test func lowScoringNoiseResolvesToNothing() {
         let english = Hypothesis(language: .english, text: "Hm", confidence: 0.1)
         let korean = Hypothesis(language: .korean, text: "음", confidence: 0.1)
-        #expect(LanguageResolver.resolve([english, korean], plausibility: noPlausibility) == nil)
-        #expect(LanguageResolver.resolve([], plausibility: noPlausibility) == nil)
+        #expect(LanguageResolver.resolve([english, korean], speechSeconds: 1.5, plausibility: noPlausibility) == nil)
+        #expect(LanguageResolver.resolve([], speechSeconds: 1.5, plausibility: noPlausibility) == nil)
     }
 
     @Test func plausibilityUsesOnDeviceTextClassifier() {

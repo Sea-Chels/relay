@@ -12,8 +12,8 @@ public struct VoiceActivityDetector: Sendable {
         public var minimumLevel: Float = -52
         /// Seconds of loud audio before an utterance counts (filters clicks and taps).
         public var onset: TimeInterval = 0.12
-        /// Seconds of quiet that end an utterance.
-        public var hangover: TimeInterval = 0.7
+        /// Seconds of quiet that end an utterance. Long enough to ride over a thinking pause mid-sentence.
+        public var hangover: TimeInterval = 1.2
         /// Long monologues are cut here so translation keeps up.
         public var maxUtterance: TimeInterval = 15
         /// Seconds for the floor to rise toward louder background; it drops to quieter levels much faster.

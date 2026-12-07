@@ -44,14 +44,17 @@ public enum Script: Sendable {
 /// Decides which seated language an utterance was in.
 ///
 /// Recognizer confidence carries the decision: on device, a recognizer hearing its own language
-/// scored 0.77–0.88 while one hearing the other language dropped to 0.21–0.46. Script is a small
-/// penalty for a recognizer that wrote the wrong alphabet. Apple's text classifier is only a
+/// scored 0.77–0.88 while one hearing the other language dropped to 0.21–0.46. But a recognizer
+/// hearing a foreign language sometimes returns a tiny fragment with high confidence (3 Hangul
+/// syllables at 0.91 for a full English sentence), so coverage — how much of the speech the
+/// transcript accounts for — weighs in too. Script is a small penalty for the wrong alphabet. Apple's text classifier is only a
 /// tie-breaker between languages sharing a script (English vs Spanish): across scripts it is
 /// useless, since any Hangul output reads as confidently "Korean", even a mangled English sentence.
 public enum LanguageResolver {
     public struct Weights: Sendable {
-        public var confidence = 0.8
-        public var script = 0.2
+        public var confidence = 0.6
+        public var coverage = 0.25
+        public var script = 0.15
         /// Added only when choosing among languages that share the leading reading's script.
         public var plausibility = 0.3
         /// Below this the "utterance" is most likely a cough, laugh or background noise.
@@ -71,21 +74,33 @@ public enum LanguageResolver {
         return hypotheses[NLLanguage(rawValue: language.info.translationCode)] ?? 0
     }
 
-    /// Confidence plus script fit, 0...1.
-    public static func score(_ hypothesis: Hypothesis, weights: Weights = Weights()) -> Double {
+    /// Share of `speechSeconds` the text accounts for at the language's typical speaking rate, 0...1.
+    public static func coverage(of hypothesis: Hypothesis, speechSeconds: TimeInterval) -> Double {
+        let expected = speechSeconds * hypothesis.language.info.lettersPerSecond
+        guard expected > 0 else { return 0 }
+        let letters = hypothesis.text.unicodeScalars.filter(\.properties.isAlphabetic).count
+        return min(1, Double(letters) / expected)
+    }
+
+    /// Confidence, coverage and script fit, 0...1.
+    public static func score(
+        _ hypothesis: Hypothesis, speechSeconds: TimeInterval, weights: Weights = Weights()
+    ) -> Double {
         weights.confidence * (hypothesis.confidence ?? unknownConfidence)
+            + weights.coverage * coverage(of: hypothesis, speechSeconds: speechSeconds)
             + weights.script * hypothesis.language.info.script.share(in: hypothesis.text)
     }
 
-    /// The most believable non-empty reading, or nil when none clears the noise bar.
+    /// The most believable non-empty reading of `speechSeconds` of speech, or nil when none clears the noise bar.
     public static func resolve(
         _ hypotheses: [Hypothesis],
+        speechSeconds: TimeInterval,
         plausibility: (String, LanguageID) -> Double = plausibility(of:as:),
         weights: Weights = Weights()
     ) -> Hypothesis? {
         let scored = hypotheses
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .map { (hypothesis: $0, score: score($0, weights: weights)) }
+            .map { (hypothesis: $0, score: score($0, speechSeconds: speechSeconds, weights: weights)) }
         guard let leader = scored.max(by: { $0.score < $1.score }), leader.score >= weights.minimumScore else {
             return nil
         }
