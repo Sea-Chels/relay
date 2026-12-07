@@ -25,7 +25,8 @@ actor SpokenLanguageDetector {
         Bundle.main.url(forResource: "WhisperTiny", withExtension: nil)
     }
 
-    static func isInstalled() -> Bool {
+    /// False only in a build made without running `Scripts/fetch-models.sh`.
+    static func isBundled() -> Bool {
         bundledFolder != nil
     }
 

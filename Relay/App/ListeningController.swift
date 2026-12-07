@@ -26,7 +26,7 @@ final class ListeningController {
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()
-    /// Loaded once the model is installed and kept for the app's lifetime; nil value means loading failed.
+    /// Loaded once and kept for the app's lifetime; nil value means loading failed.
     @ObservationIgnored private var detectorLoad: Task<SpokenLanguageDetector?, Never>?
     @ObservationIgnored private var streams: [LanguageStream] = []
     @ObservationIgnored private var router: UtteranceRouter?
@@ -104,10 +104,10 @@ final class ListeningController {
         start(languages: languages)
     }
 
-    /// Starts loading the spoken-language model if it's installed and not loaded yet. Called at launch too,
+    /// Starts loading the spoken-language model if the app has it (see `Scripts/fetch-models.sh`) and it isn't loaded yet. Called at launch too,
     /// because loading takes seconds and competes with the recognizers for the Neural Engine.
     func prepareDetector() {
-        guard detectorLoad == nil, SpokenLanguageDetector.isInstalled() else { return }
+        guard detectorLoad == nil, SpokenLanguageDetector.isBundled() else { return }
         detectorLoad = Task {
             let began = ContinuousClock.now
             do {
@@ -126,7 +126,7 @@ final class ListeningController {
         let sinks = try opened.map {
             UtteranceRouter.Sink(converter: try BufferConverter(from: format, to: $0.audioFormat), input: $0.input)
         }
-        // Always recorded: intonation needs it, and Whisper too when installed.
+        // Always recorded: intonation and Whisper both need it.
         let recorder = try UtteranceRecorder(
             from: format, sampleRate: SpokenLanguageDetector.sampleRate, limit: SpokenLanguageDetector.maximumSamples
         )

@@ -12,7 +12,7 @@ The screen is split in two. The top half is drawn upside down for the person acr
 
 1. A voice-activity detector (`VoiceActivityDetector`, adaptive to background noise) cuts the audio into utterances.
 2. Each utterance goes to one on-device `SpeechAnalyzer` per seated language **in parallel**.
-3. `LanguageResolver` picks the real language from recognizer confidence, Apple's on-device text classifier, and script (Hangul vs Latin vs Han).
+3. `LanguageResolver` picks the real language from recognizer confidence, the bundled Whisper model's vote from the sound, Apple's on-device text classifier, and script (Hangul vs Latin vs Han).
 4. The text lands on that speaker's side and is translated with Apple's on-device `Translation` framework for the other side.
 
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
@@ -45,7 +45,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
    Find the ID in Xcode → Settings → Accounts → your team, or at developer.apple.com → Membership.
 5. iPhone: Settings → Privacy & Security → **Developer Mode** on.
 6. Open `Relay.xcodeproj`, choose your iPhone, and press Run.
-7. **While online**, the app opens **Offline setup**. Allow the microphone, then download each speech model and translation pack until the banner says **Ready offline**.
+7. **While online**, the app opens **Settings** at the downloads. Allow the microphone, then download each speech model and translation pack until the card says **Ready offline**.
 8. Turn on airplane mode and talk.
 
 ## Privacy and security
@@ -90,14 +90,20 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   SealedCodec.swift         AES-GCM seal/open for anything written to disk
   PeerProtocol.swift        what phones send each other; join codes
   CrossTalk.swift           hides the quieter copy when one voice reaches two phones
+  GuestList.swift           who's in a shared conversation: join requests, allow, decline
   PinLock.swift             app PIN rules, wrong-guess waits, kill switches
+  Retry.swift               retry-once for work that fails while a system service restarts
+Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
 Relay/
-  App/                      RelayApp (entry, privacy shield), AppModel (coordinator)
+  App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution
-  Services/                 MicrophoneStream, UtteranceRouter, TranscriptionSession, AppleTranslator,
-                            ReadinessModel, ConversationStore, ConversationKeychain, PeerLink
-  UI/                       Theme (palette, type, recipes), ConversationView, SeatPanel, SingleChatView,
-                            ShareView, SetupView
+  App/AppModel+Debug        launch switches for testing without taps (debug builds only)
+  Services/                 MicrophoneStream, UtteranceRouter, LanguageStream, SpokenLanguageDetector,
+                            Translator, ReadinessModel, ConversationStore, ConversationKeychain,
+                            KeychainItem, Preferences, AppLock, PeerLink
+  UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
+                            SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
+                            AppLockSettings, LockView
 ```
 
 ## Adding a language
