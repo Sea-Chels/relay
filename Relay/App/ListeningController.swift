@@ -43,8 +43,6 @@ final class ListeningController {
     @ObservationIgnored private var discardedRun = 0
     /// The languages of the latest start, for restarting on a new audio route.
     @ObservationIgnored private var languages: [LanguageID] = []
-    /// When the mic started, so the router's seconds-since-start become wall-clock times other phones share.
-    @ObservationIgnored private var listeningSince = Date.now
 
     func start(languages: [LanguageID]) {
         guard state == .off else { return }
@@ -134,13 +132,15 @@ final class ListeningController {
         streams = opened
         self.router = router
         let run = run
+        // When this run's mic starts, so the router's seconds-since-start become wall-clock times other
+        // phones share. Kept per run: an old run's sentences still finish after a new one has started.
+        let since = Date.now
         events = Task { [weak self] in
             for await event in router.events {
                 guard let self else { return }
-                handle(event, of: run)
+                handle(event, of: run, since: since)
             }
         }
-        listeningSince = .now
         microphone.onLost = { [weak self] loss in self?.lost(loss, in: run) }
         try microphone.start(into: router, format: format)
     }
@@ -178,14 +178,14 @@ final class ListeningController {
 
     /// Events from an earlier `run` arrive after a stop: they must not bring back the hearing indicator,
     /// but a finished sentence is still resolved, unless that run was discarded.
-    private func handle(_ event: UtteranceRouter.Event, of run: Int) {
+    private func handle(_ event: UtteranceRouter.Event, of run: Int, since: Date) {
         let current = run == self.run
         switch event {
         case .speechStarted:
             if current { state = .hearing }
         case .speechEnded(let start, let onset, let speechSeconds, let finalizeThrough, let samples):
             if current { state = .listening }
-            let talkStart = listeningSince.addingTimeInterval(onset)
+            let talkStart = since.addingTimeInterval(onset)
             resolve(
                 from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples,
                 talking: talkStart...talkStart.addingTimeInterval(speechSeconds), run: run
