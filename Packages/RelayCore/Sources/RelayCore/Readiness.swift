@@ -6,9 +6,12 @@ public enum Requirement: Hashable, Sendable {
     /// Whisper's language-ID model: tells languages apart by sound. Optional — without it the
     /// transcripts alone decide — so it never blocks listening.
     case spokenLanguageModel
+    /// The diarization model behind speaker tags. Optional: without it messages simply carry no tag.
+    case speakerModel
 
     /// Requirements for a set of languages: mic, each language's speech model, every ordered pair of
-    /// distinct languages for translation, and the spoken-language model when there's a choice to make.
+    /// distinct languages for translation, the spoken-language model when there's a choice to make, and
+    /// the speaker model.
     public static func all(for languages: [LanguageID]) -> [Requirement] {
         var unique: [LanguageID] = []
         for language in languages where !unique.contains(language) {
@@ -18,12 +21,12 @@ public enum Requirement: Hashable, Sendable {
             unique.filter { $0 != source }.map { Requirement.translation(from: source, to: $0) }
         }
         let detector: [Requirement] = unique.count > 1 ? [.spokenLanguageModel] : []
-        return [.microphone] + unique.map(Requirement.speech) + pairs + detector
+        return [.microphone] + unique.map(Requirement.speech) + pairs + detector + [.speakerModel]
     }
 
     public func involves(_ language: LanguageID) -> Bool {
         switch self {
-        case .microphone, .spokenLanguageModel: false
+        case .microphone, .spokenLanguageModel, .speakerModel: false
         case .speech(let spoken): spoken == language
         case .translation(let source, let target): source == language || target == language
         }
@@ -32,7 +35,7 @@ public enum Requirement: Hashable, Sendable {
     public var isDownload: Bool { self != .microphone }
 
     /// Improves Relay but isn't needed to run offline.
-    public var isOptional: Bool { self == .spokenLanguageModel }
+    public var isOptional: Bool { self == .spokenLanguageModel || self == .speakerModel }
 }
 
 public enum RequirementStatus: Sendable, Equatable {

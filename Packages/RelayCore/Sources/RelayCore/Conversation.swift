@@ -26,17 +26,20 @@ public struct Utterance: Codable, Sendable, Equatable, Identifiable {
     public let sourceLanguage: LanguageID
     public let sourceText: String
     public let spokenAt: Date
+    /// Which voice said it, numbered within the conversation (see `SpeakerAttribution`); nil when unknown.
+    public internal(set) var speaker: Int?
     public internal(set) var translations: [LanguageID: TranslationResult]
 
     public init(
         id: UUID = UUID(), seat: Seat, sourceLanguage: LanguageID, sourceText: String,
-        spokenAt: Date, translations: [LanguageID: TranslationResult] = [:]
+        spokenAt: Date, speaker: Int? = nil, translations: [LanguageID: TranslationResult] = [:]
     ) {
         self.id = id
         self.seat = seat
         self.sourceLanguage = sourceLanguage
         self.sourceText = sourceText
         self.spokenAt = spokenAt
+        self.speaker = speaker
         self.translations = translations
     }
 }
@@ -79,6 +82,40 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
         utterances.reduce(into: []) { if !$0.contains($1.sourceLanguage) { $0.append($1.sourceLanguage) } }
     }
 
+    /// The first voice number a resumed conversation may hand out; its old messages' audio is gone, so
+    /// their numbers can't be matched again.
+    public var nextSpeaker: Int {
+        (utterances.compactMap(\.speaker).max() ?? 0) + 1
+    }
+
+    /// The number shown on each message's speaker tag. Voices are numbered 1, 2, … per language in order
+    /// of first appearance, and only in a language where more than one voice was heard, so a
+    /// one-on-one conversation shows no tags.
+    public var speakerTags: [UUID: Int] {
+        var order: [LanguageID: [Int]] = [:]
+        for utterance in utterances {
+            guard let speaker = utterance.speaker else { continue }
+            if order[utterance.sourceLanguage, default: []].contains(speaker) { continue }
+            order[utterance.sourceLanguage, default: []].append(speaker)
+        }
+        var tags: [UUID: Int] = [:]
+        for utterance in utterances {
+            guard let speaker = utterance.speaker,
+                  let voices = order[utterance.sourceLanguage], voices.count > 1,
+                  let position = voices.firstIndex(of: speaker)
+            else { continue }
+            tags[utterance.id] = position + 1
+        }
+        return tags
+    }
+
+    /// Applies speaker numbers by message; messages no longer in the conversation are ignored.
+    public mutating func setSpeakers(_ speakers: [UUID: Int]) {
+        for index in utterances.indices {
+            if let speaker = speakers[utterances[index].id] { utterances[index].speaker = speaker }
+        }
+    }
+
     public mutating func append(_ utterance: Utterance) {
         utterances.append(utterance)
     }
@@ -108,7 +145,8 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
 
     /// The conversation as one reader sees it: everything in their language when available.
     public func transcript(for reader: LanguageID, failed: Set<TranslationKey>) -> [TranscriptLine] {
-        utterances.map { utterance in
+        let tags = speakerTags
+        return utterances.map { utterance in
             let kind: TranscriptLine.Kind
             let text: String
             if utterance.sourceLanguage == reader {
@@ -122,7 +160,8 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
             }
             return TranscriptLine(
                 id: utterance.id, seat: utterance.seat, text: text,
-                sourceText: kind == .original ? nil : utterance.sourceText, kind: kind
+                sourceText: kind == .original ? nil : utterance.sourceText, kind: kind,
+                speakerTag: tags[utterance.id]
             )
         }
     }
@@ -142,4 +181,6 @@ public struct TranscriptLine: Sendable, Equatable, Identifiable {
     public let text: String
     public let sourceText: String?
     public let kind: Kind
+    /// See `Conversation.speakerTags`.
+    public let speakerTag: Int?
 }

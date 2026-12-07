@@ -43,12 +43,12 @@ import Testing
         #expect(requirements == [
             .microphone, .speech(.english), .speech(.korean),
             .translation(from: .english, to: .korean), .translation(from: .korean, to: .english),
-            .spokenLanguageModel,
+            .spokenLanguageModel, .speakerModel,
         ])
     }
 
     @Test func sameLanguageOnBothSeatsNeedsNoTranslation() {
-        #expect(Requirement.all(for: [.korean, .korean]) == [.microphone, .speech(.korean)])
+        #expect(Requirement.all(for: [.korean, .korean]) == [.microphone, .speech(.korean), .speakerModel])
     }
 
     @Test func readyOnlyWhenEveryRequirementIsReady() {
@@ -70,6 +70,7 @@ import Testing
             report.set(.ready, for: requirement)
         }
         report.set(.needsAction, for: .spokenLanguageModel)
+        report.set(.needsAction, for: .speakerModel)
         #expect(report.isReadyOffline)
         #expect(report.missingDownloads(for: .english).isEmpty)
     }
