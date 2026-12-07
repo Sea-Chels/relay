@@ -36,18 +36,61 @@ public enum Retention: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
+/// How the conversation screen is arranged.
+public enum ConversationLayout: String, CaseIterable, Codable, Sendable, Identifiable {
+    /// Two halves, the top one upside down for someone across the table.
+    case faceToFace
+    /// Two halves, both upright, for sitting side by side.
+    case sideBySide
+    /// One chat, every message showing its original and its translations.
+    case singleChat
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .faceToFace: "Face to face"
+        case .sideBySide: "Side by side"
+        case .singleChat: "One chat"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .faceToFace: "Split screen; the top half flips for someone across the table."
+        case .sideBySide: "Split screen; both halves read the same way up."
+        case .singleChat: "One conversation, each message with its translation."
+        }
+    }
+}
+
 /// User preferences, stored as one value. Missing keys decode to defaults, so adding a setting
 /// later never resets the others.
 public struct AppSettings: Codable, Sendable, Equatable {
-    /// Both halves read the same way up, for sitting side by side instead of across a table.
-    public var sameDirection = false
+    public var layout = ConversationLayout.faceToFace
     public var retention = Retention.standard
 
     public init() {}
 
+    private enum CodingKeys: String, CodingKey {
+        case layout, retention
+        /// Earlier versions stored a single "same direction" switch.
+        case sameDirection
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        sameDirection = try container.decodeIfPresent(Bool.self, forKey: .sameDirection) ?? false
+        if let layout = try? container.decodeIfPresent(ConversationLayout.self, forKey: .layout) {
+            self.layout = layout
+        } else if (try? container.decodeIfPresent(Bool.self, forKey: .sameDirection)) == true {
+            layout = .sideBySide
+        }
         retention = (try? container.decodeIfPresent(Retention.self, forKey: .retention)) ?? Retention.standard
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(layout, forKey: .layout)
+        try container.encode(retention, forKey: .retention)
     }
 }

@@ -25,22 +25,27 @@ import Testing
 }
 
 @Suite struct AppSettingsTests {
-    @Test func defaultsToFacingTablePartnerAndFourteenDays() {
+    @Test func defaultsToFaceToFaceAndFourteenDays() {
         let settings = AppSettings()
-        #expect(!settings.sameDirection)
+        #expect(settings.layout == .faceToFace)
         #expect(settings.retention == .fourteenDays)
     }
 
+    @Test func oldSameDirectionSwitchCarriesOver() throws {
+        let on = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sameDirection":true,"retention":"forever"}"#.utf8))
+        #expect(on.layout == .sideBySide && on.retention == .forever)
+        let off = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sameDirection":false}"#.utf8))
+        #expect(off.layout == .faceToFace)
+    }
+
     @Test func missingOrUnknownKeysFallBackToDefaults() throws {
-        let partial = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sameDirection":true}"#.utf8))
-        #expect(partial.sameDirection && partial.retention == .fourteenDays)
-        let unknown = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"retention":"oneYear"}"#.utf8))
-        #expect(unknown.retention == .fourteenDays)
+        let unknown = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"layout":"hologram","retention":"oneYear"}"#.utf8))
+        #expect(unknown == AppSettings())
     }
 
     @Test func roundTrips() throws {
         var settings = AppSettings()
-        settings.sameDirection = true
+        settings.layout = .singleChat
         settings.retention = .forever
         let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(decoded == settings)
