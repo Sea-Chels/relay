@@ -30,6 +30,8 @@ final class AppModel {
 
     /// After this, a translation still running shows as failed; it replaces the failure if it lands later.
     private static let translationPatience: Duration = .seconds(10)
+    /// The translation service was back within about five seconds of an install in testing.
+    private static let translationRetryPause: Duration = .seconds(3)
     private static let seatLanguagesKey = "seatLanguages"
     private static let settingsKey = "settings"
     /// Cross-talk copies arrive within seconds of each other; older records only slow the comparison.
@@ -306,7 +308,17 @@ final class AppModel {
                     translationsInFlight.remove(job.key)
                 }
                 do {
-                    let result = try await translator.translate(job)
+                    let result: TranslationResult
+                    do {
+                        result = try await translator.translate(job)
+                    } catch {
+                        // Usually iOS's translation service restarting (after an install, say): its sessions
+                        // die with it, so retry once on fresh ones.
+                        Diagnostics.translation.info("\(pair, privacy: .public) failed once; retrying")
+                        try await Task.sleep(for: Self.translationRetryPause)
+                        translator.reset()
+                        result = try await translator.translate(job)
+                    }
                     Diagnostics.translation.info("\(pair, privacy: .public) done in \(Diagnostics.milliseconds(since: began)) ms")
                     failedTranslations.remove(job.key)
                     guard conversation.record(result, for: job.key) else { return }
