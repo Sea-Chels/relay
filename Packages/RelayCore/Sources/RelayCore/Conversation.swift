@@ -2,6 +2,8 @@ import Foundation
 
 public enum TranslationEngine: String, Codable, Sendable {
     case apple, gemma, cache
+    /// Apple Translation's draft rewritten by Apple's on-device model (see `HonorificLevel`).
+    case appleIntelligence
 }
 
 public enum TranslationQuality: String, Codable, Sendable {

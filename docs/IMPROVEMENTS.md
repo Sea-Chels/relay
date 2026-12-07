@@ -105,7 +105,7 @@ OK. Each step's status is kept up to date here.
 
 ## Phase 3: Accuracy
 
-### 3.1 Words to listen for. Status: in progress
+### 3.1 Words to listen for. Status: done (phone check pending)
 - A short list in Settings: names, places, work terms. Passed to the speech engine as contextual strings,
   so they're heard correctly.
 - Stored with the other preferences (excluded from backups).
@@ -115,7 +115,7 @@ OK. Each step's status is kept up to date here.
   merged. English and Spanish only: in Korean the main recognizer was already better and dictation was
   slower. Details in `docs/benchmarks/words-to-listen-for.md`.
 
-### 3.2 On-device polish, with Korean's three speech levels. Status: not started
+### 3.2 On-device polish, with Korean's three speech levels. Status: done (phone check pending)
 - Uses Apple's on-device model (Foundation Models framework) to refine Apple Translation's draft. The
   `TranslationQuality.refined` slot already exists for this.
 - A setting for how Korean translations address the listener, with three levels:
@@ -130,6 +130,12 @@ OK. Each step's status is kept up to date here.
   fallback here (see `docs/benchmarks/translation-apple-vs-translategemma.md`).
 - The first thing to check is whether the on-device model supports Korean and is good enough. If it isn't,
   this step reports that and stops.
+- **As built:** the model supports Korean but makes mistakes often enough that every rewrite is checked
+  (`HonorificLevel.accepts`): every sentence at the level, as many questions, a "let's" kept as one, no
+  invented endings, and no lost numbers or names. A failed check keeps the draft. On 30 everyday
+  sentences, 18–22 rewrites per level were kept, at about 0.3 s each on the Mac. The default guardrails
+  refused ordinary sentences, so it uses Apple's setting for transforming the user's own text. Polishing
+  only goes into Korean. Details in `docs/benchmarks/korean-honorific-levels.md`.
 
 ### 3.3 Flag shaky messages. Status: not started
 - When recognition confidence is low, the message gets a subtle "may be misheard" marker and an easy path

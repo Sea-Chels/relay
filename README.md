@@ -30,6 +30,8 @@ Tap any message to show it full screen in large type, in the other person's lang
 
 Tap the mic orb for open mic, or press and hold it to talk and let go to finish: in a noisy place, holding keeps the noise from starting messages, and a pause mid-sentence doesn't end the message. Holding works whether open mic is on or off.
 
+Settings → Korean speech level (shown when Korean is seated): formal (감사합니다), polite (감사해요) or casual (고마워). Apple Translation mixes them, so with Apple Intelligence on, Apple's on-device model rewrites each Korean translation into the chosen level. A rewrite that fails Relay's checks (a sentence at another level, a dropped question, an ending that isn't Korean, a lost name or number) is thrown away and the translation stays as it was (see `docs/benchmarks/korean-honorific-levels.md`).
+
 Settings → Words to listen for: names, places and terms that get misheard. Apple's main recognizer can't take a list, so in English and Spanish Apple's dictation model hears the same audio with the list, and listed words it hears replace the main recognizer's guesses there (see `docs/benchmarks/words-to-listen-for.md`). Kept only on this phone.
 
 Long-press a misheard message and choose Edit to fix its words; Relay translates it again. In a shared conversation you can edit only your own messages, and the fix reaches the other phones (each phone checks it came from the phone that heard the message).
@@ -119,6 +121,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   FirstLaunch.swift         when the two-screen welcome shows
   ReadAloud.swift           which new translations are read aloud
   ShowThem.swift            which language the full-screen "Show them" card uses
+  HonorificLevel.swift      Korean speech levels: the model's prompt and the checks a rewrite must pass
   WordList.swift            words to listen for: cleaning the list, taking listed words from dictation
   SpeechGate.swift          the voice detector, or the held mic orb, decides where messages start and end
   MicPress.swift            a tap on the mic orb toggles open mic; a hold talks until let go
@@ -126,13 +129,14 @@ Models/                     the bundled Whisper model (fetched by Scripts/fetch-
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution
+  App/SettingsStore         the saved settings
   App/AppModel+Debug        launch switches for testing without taps (debug builds only)
   App/StartRelayIntent      "Start Relay" for Siri, Shortcuts, the Action button and Control Center
   Controls/                 the Control Center / Lock Screen control (a small extension)
   Services/                 MicrophoneStream, UtteranceRouter, LanguageStream, SpokenLanguageDetector,
                             Translator, ReadinessModel, ConversationStore, ConversationKeychain,
                             KeychainItem, Preferences, AppLock, PeerLink, SaveQueue, TranslationRunner,
-                            Speaker
+                            Speaker, KoreanPolisher
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
                             RequirementsList, WelcomeView, RoundIconButton, MicOrb, ShowThemCard,

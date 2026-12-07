@@ -22,6 +22,7 @@ final class AppModel {
     let welcome = WelcomeState()
     let joinLinks = JoinLinkInbox()
     var failedTranslations: Set<TranslationKey> { translations.failed }
+    var canPolishKorean: Bool { translations.polishesKorean }
 
     private let translations = TranslationRunner()
     @ObservationIgnored private var store: ConversationStore?
@@ -55,6 +56,7 @@ final class AppModel {
         narrator.speaker.output = { [weak self] in self?.listener.voice }
         listener.cancelsEcho = !settings.readAloud.isEmpty
         listener.listenFor = settings.listenFor
+        translations.koreanLevel = settings.koreanLevel
     }
 
     func launch() async {
@@ -331,9 +333,10 @@ final class AppModel {
         translations.start(
             conversation.missingTranslations(into: Set(activeLanguages)),
             isCurrent: { [weak self] in self?.conversation.isCurrent($0) ?? false },
-            done: { [weak self] job, result in
+            done: { [weak self] job, result, final in
                 guard let self, conversation.record(result, for: job.key) else { return }
                 save()
+                guard final else { return }
                 narrator.translated(
                     job, result, in: conversation, seats: seatLanguages, readAloud: settings.readAloud,
                     // Not over someone holding the orb to talk.
@@ -357,6 +360,12 @@ final class AppModel {
         settingsStore.update { if on { $0.readAloud.insert(seat) } else { $0.readAloud.remove(seat) } }
         listener.cancelsEcho = !settings.readAloud.isEmpty
         if on, let missing = Speaker.missingVoiceNotice(for: seatLanguages[seat]) { notice = missing }
+    }
+
+    /// Applies to translations made from now on.
+    func setKoreanLevel(_ level: HonorificLevel) {
+        settingsStore.update { $0.koreanLevel = level }
+        translations.koreanLevel = level
     }
 
     /// `text`: as typed, one per line or separated by commas.

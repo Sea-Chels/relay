@@ -30,6 +30,7 @@ struct SetupView: View {
                         .foregroundStyle(Theme.Palette.muted)
                     nameCard
                     wordsCard
+                    if model.seatLanguages.all.contains(.korean) { koreanCard }
                     layoutCard
                     historyCard
                     AppLockCard()
@@ -124,6 +125,23 @@ struct SetupView: View {
             }
             .pickerStyle(.segmented)
             Text(model.settings.layout.detail)
+                .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
+        }
+        .card()
+    }
+
+    private var koreanCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("Korean speech level").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
+            Picker("Korean speech level", selection: Binding(get: { model.settings.koreanLevel }, set: { model.setKoreanLevel($0) })) {
+                ForEach(HonorificLevel.allCases) { level in
+                    Text(level.label).tag(level)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text(model.canPolishKorean
+                 ? "How Korean translations address the listener, as in \(model.settings.koreanLevel.example). Apple Intelligence rewrites each translation on this iPhone; when it can't, the translation stays as it was."
+                 : "Needs Apple Intelligence, which is off or still downloading on this iPhone. Until then, Korean translations mix levels.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
         }
         .card()

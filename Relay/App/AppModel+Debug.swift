@@ -10,6 +10,8 @@ extension AppModel {
     /// `-debugJoin CODE` joins it. `-debugSay TEXT` adds TEXT as this phone's message (once linked, when
     /// joining), because the simulator can't recognize speech. `-debugCorrect TEXT` then corrects it to
     /// TEXT at once, while its first translation is still running, and logs what the message ended with.
+    /// `-debugKoreanLevel LEVEL` (formal, polite or casual) sets the Korean speech level first, and after
+    /// `-debugSay` logs which engine made the Korean translation and the level each sentence ended in.
     ///
     /// App lock: `-debugSetPin CODE` and `-debugSetEraseCode CODE` set them and lock the app;
     /// `-debugGuess CODE` (repeatable) enters a code on the lock screen and logs the answer.
@@ -81,6 +83,9 @@ extension AppModel {
             guard link.isLinked else { return }
             try? await Task.sleep(for: .seconds(1))
         }
+        if let level = value(after: "-debugKoreanLevel").flatMap(HonorificLevel.init(rawValue:)) {
+            setKoreanLevel(level)
+        }
         if let text = value(after: "-debugSay") {
             let end = Date.now
             heard(ListeningController.Heard(
@@ -88,6 +93,15 @@ extension AppModel {
                 start: end.addingTimeInterval(-2), end: end, level: -25
             ))
             await flushSaves()
+            if arguments.contains("-debugKoreanLevel"), let said = conversation.utterances.last {
+                try? await Task.sleep(for: .seconds(8))
+                let korean = conversation.utterances.first { $0.id == said.id }?.translations[.korean]
+                let levels = HonorificLevel.sentences(of: korean?.text ?? "").map { HonorificLevel.of(sentence: $0)?.rawValue ?? "none" }
+                Diagnostics.translation.info("""
+                    debug korean: \(korean?.engine.rawValue ?? "missing", privacy: .public) \
+                    \(korean?.quality.rawValue ?? "", privacy: .public), sentence levels \(levels, privacy: .public)
+                    """)
+            }
         }
         if let text = value(after: "-debugCorrect"), let said = conversation.utterances.last {
             correct(said.id, to: text)
