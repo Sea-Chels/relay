@@ -1,0 +1,95 @@
+# Relay
+
+*Working codename. Change the display name in one place: `APP_DISPLAY_NAME` in `project.yml`.*
+
+An iPhone app for face-to-face conversations across languages. It works **100% offline** after a one-time setup, and **conversation data never leaves the phone**.
+
+**Status:** Phase 1, two-language tap-to-talk. Korean ↔ English is the primary pair. Spanish, Mandarin and Cantonese are already in the language catalog.
+
+## How it works (Phase 1)
+
+The screen is split in two. The top half is drawn upside down for the person across the table, and the bottom half faces you. Each half has a language selector and a talk button:
+
+- **Hold** the button, speak, and release to translate.
+- **Tap** once to keep listening hands-free, then tap again to translate.
+
+Each half shows the whole conversation in its own language. Speech recognition uses Apple's on-device `SpeechAnalyzer`, and translation uses Apple's on-device `Translation` framework.
+
+## Requirements
+
+| | |
+|---|---|
+| Xcode | **26 or newer** (needs the iOS 26 SDK for `SpeechAnalyzer`) |
+| iPhone | iOS 26, Apple Intelligence-class hardware recommended (developed on iPhone 16 Pro) |
+| Tools | [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen` |
+
+Speech recognition does not run in the Simulator. Test on a real device.
+
+## First-time setup
+
+1. **Update Xcode** to 26+ from the Mac App Store.
+2. Generate the project: `xcodegen` (repo root). `Relay.xcodeproj` is generated, so don't commit or hand-edit it; edit `project.yml` and re-run.
+3. **Signing:** create `Config/Local.xcconfig` (git-ignored) with your Team ID:
+   ```
+   DEVELOPMENT_TEAM = ABCDE12345
+   ```
+   Find the ID in Xcode → Settings → Accounts → your team, or at developer.apple.com → Membership.
+4. iPhone: Settings → Privacy & Security → **Developer Mode** on.
+5. Open `Relay.xcodeproj`, choose your iPhone, and press Run.
+6. **While online**, the app opens **Offline setup**. Allow the microphone, then download each speech model and translation pack until the banner says **Ready offline**.
+7. Turn on airplane mode and talk.
+
+## Privacy and security
+
+| What | How |
+|---|---|
+| Speech → text | On-device `SpeechAnalyzer`. Audio is never recorded to disk or sent anywhere. |
+| Translation | On-device Apple Translation packs. |
+| Microphone | Open only while a talk button is active (orange dot = listening). |
+| Saved conversations | Each file is sealed with **AES-256-GCM** (CryptoKit). The key lives in the Keychain as `WhenUnlockedThisDeviceOnly`: it never syncs to iCloud, never goes into backups, and can't be read while the phone is locked. |
+| Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
+| App switcher | The screen is covered whenever the app isn't frontmost. |
+| Erase | Offline setup → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
+| Network | The app makes no network calls of its own. Model downloads go through Apple's system frameworks. No analytics and no third-party SDKs. |
+
+When guest phones arrive (Phase 4), the peer link will use MultipeerConnectivity with `encryptionPreference = .required`.
+
+## Project layout
+
+```
+project.yml                 XcodeGen spec (source of truth for the Xcode project)
+Config/Signing.xcconfig     includes your git-ignored Local.xcconfig
+Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `swift test`
+  Language.swift            the language catalog: one entry per language
+  Conversation.swift        utterances, translations, per-reader transcript
+  Talk.swift                tap/hold-to-talk state machine
+  Readiness.swift           what must be installed before going offline
+  SealedCodec.swift         AES-GCM seal/open for anything written to disk
+Relay/
+  App/                      RelayApp (entry, privacy shield), AppModel (coordinator)
+  Services/                 AudioCapture, TranscriptionSession, AppleTranslator,
+                            ReadinessModel, ConversationStore, ConversationKeychain
+  UI/                       Theme tokens, ConversationView, SeatPanel, TalkButton, SetupView
+```
+
+## Adding a language
+
+Add a case to `LanguageID` and fill in its `info` entry in `Packages/RelayCore/Sources/RelayCore/Language.swift`. That entry holds the speech locale, translation code and UI prompts. The setup screen checks real device support at runtime.
+
+## Development
+
+```sh
+cd Packages/RelayCore && swift test   # core unit tests (run on the Mac, no simulator)
+xcodegen                              # regenerate the Xcode project after editing project.yml
+```
+
+CI runs the core tests on every push and pull request.
+
+## Roadmap
+
+1. **Tap-to-talk, two languages** ← current
+2. Hands-free: VAD segmentation, parallel transcribers, language resolver
+3. Speaker separation (FluidAudio diarization and enrollment)
+4. 3+ languages and guest phones (MultipeerConnectivity)
+5. Accuracy upgrade: TranslateGemma 4B via llama.cpp refines Apple's draft
+6. Polish: phrase cache, TTS with echo protection, history and export, formality settings
