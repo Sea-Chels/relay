@@ -24,7 +24,7 @@ Each step's status is kept up to date here.
 
 ## Phase 1: Getting to Relay fast
 
-### 1.1 Start from Siri, Shortcuts and the Action button. Status: built and tested; waiting for OK
+### 1.1 Start from Siri, Shortcuts and the Action button. Status: done
 - An App Intent, "Start Relay", that opens Relay with the mic already on, if setup is done.
 - An `AppShortcutsProvider` with Siri phrases ("Start Relay", "Translate with Relay").
 - The same intent can be put on the Action button through Settings → Action Button → Shortcut.
@@ -35,7 +35,7 @@ Each step's status is kept up to date here.
   - With a PIN set, it waits for the PIN before listening.
 - **Manual check:** say "Start Relay" to Siri, and map it to the Action button.
 
-### 1.2 Control Center and Lock Screen button. Status: not started
+### 1.2 Control Center and Lock Screen button. Status: in progress
 - A widget extension with a `ControlWidget` that runs the 1.1 intent: one press from Control Center, the
   Lock Screen, or the Action button.
 - **Done when:** the control can be added in Control Center and opens Relay listening.
