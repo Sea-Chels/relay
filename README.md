@@ -123,6 +123,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   FirstLaunch.swift         when the two-screen welcome shows
   ReadAloud.swift           which new translations are read aloud
   ShowThem.swift            which language the full-screen "Show them" card uses
+  KeyboardChoice.swift      which installed keyboard Edit opens for a message's language
   Misheard.swift            when a message is marked "may be misheard"
   HonorificLevel.swift      Korean speech levels: the model's prompt and the checks a rewrite must pass
   WordList.swift            words to listen for: cleaning the list, taking listed words from dictation
@@ -143,7 +144,7 @@ Relay/
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
                             RequirementsList, WelcomeView, RoundIconButton, MicOrb, ShowThemCard,
-                            MessageActions, EditMessageSheet, MisheardMarker, AppLockSettings, LockView
+                            MessageActions, EditMessageSheet, LanguageTextView, MisheardMarker, AppLockSettings, LockView
 ```
 
 ## Adding a language

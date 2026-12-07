@@ -1,18 +1,26 @@
+import RelayCore
 import SwiftUI
 
-/// Fixes the words of a misheard message; saving translates it again.
+/// Fixes the words of a misheard message, on the keyboard for its language; saving translates it again.
 struct EditMessageSheet: View {
     let original: String
+    let language: LanguageID
     let onSave: (String) -> Void
     let onCancel: () -> Void
     @State private var text: String
-    @FocusState private var focused: Bool
 
-    init(original: String, onSave: @escaping (String) -> Void, onCancel: @escaping () -> Void) {
+    init(original: String, language: LanguageID, onSave: @escaping (String) -> Void, onCancel: @escaping () -> Void) {
         self.original = original
+        self.language = language
         self.onSave = onSave
         self.onCancel = onCancel
         _text = State(initialValue: original)
+    }
+
+    private var footer: String {
+        let resend = "Relay translates it again. Phones you're linked with get the fix too."
+        guard !LanguageTextView.hasKeyboard(for: language) else { return resend }
+        return "To type in \(language.info.englishName), add its keyboard in Settings → General → Keyboard → Keyboards. " + resend
     }
 
     private var cleaned: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -21,12 +29,9 @@ struct EditMessageSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Message", text: $text, axis: .vertical)
-                        .font(Theme.Typography.transcript)
-                        .lineLimit(2...8)
-                        .focused($focused)
+                    LanguageTextView(text: $text, language: language)
                 } footer: {
-                    Text("Relay translates it again. Phones you're linked with get the fix too.")
+                    Text(footer)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -42,7 +47,6 @@ struct EditMessageSheet: View {
                         .disabled(cleaned.isEmpty || cleaned == original)
                 }
             }
-            .onAppear { focused = true }
         }
         .presentationDetents([.medium, .large])
     }

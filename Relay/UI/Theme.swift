@@ -78,6 +78,11 @@ enum Theme {
 
     enum Typography {
         static let transcript = Font.system(.title3, design: .rounded)
+        /// `transcript` for UIKit text views.
+        static var transcriptUIKit: UIFont {
+            let base = UIFont.preferredFont(forTextStyle: .title3)
+            return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 0) } ?? base
+        }
         static let chip = Font.system(.subheadline, design: .rounded).weight(.semibold)
         static let caption = Font.system(.caption, design: .rounded)
         static let title = Font.system(.headline, design: .rounded)

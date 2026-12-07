@@ -34,10 +34,10 @@ struct ConversationView: View {
         .accessibilityHidden(shownCard != nil)
         .environment(\.showMessage, model.link.isLinked ? nil : { shownMessage = $0 })
         .environment(\.messageEditor, MessageEditor(seats: Correction.editableSeats(linked: model.link.isLinked)) { id in
-            editing = model.conversation.utterances.first { $0.id == id }.map { EditedMessage(id: id, text: $0.sourceText) }
+            editing = model.conversation.utterances.first { $0.id == id }.map(EditedMessage.init)
         })
         .sheet(item: $editing) { message in
-            EditMessageSheet(original: message.text) { text in
+            EditMessageSheet(original: message.text, language: message.language) { text in
                 model.correct(message.id, to: text)
                 editing = nil
             } onCancel: {
@@ -60,7 +60,7 @@ struct ConversationView: View {
             let arguments = ProcessInfo.processInfo.arguments
             guard let newest = model.conversation.utterances.last else { return }
             if arguments.contains("-debugShowCard") { shownMessage = newest.id }
-            if arguments.contains("-debugShowEdit") { editing = EditedMessage(id: newest.id, text: newest.sourceText) }
+            if arguments.contains("-debugShowEdit") { editing = EditedMessage(newest) }
         }
         #endif
         .onChange(of: model.joinLinks.code, initial: true) { _, code in
@@ -142,4 +142,11 @@ struct ConversationView: View {
 private struct EditedMessage: Identifiable {
     let id: UUID
     let text: String
+    let language: LanguageID
+
+    init(_ utterance: Utterance) {
+        id = utterance.id
+        text = utterance.sourceText
+        language = utterance.sourceLanguage
+    }
 }
