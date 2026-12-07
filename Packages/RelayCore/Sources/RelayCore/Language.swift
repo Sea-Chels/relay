@@ -19,7 +19,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
                 whisperCode: "en", questionsByIntonation: false, wordListUsesDictation: true,
                 prompts: SeatPrompts(
                     listening: "Listening…", translating: "Translating…", couldNotTranslate: "Couldn't translate",
-                    mayBeMisheard: "May be misheard", needsDownload: "English needs a one-time download", download: "Download"
+                    mayBeMisheard: "May be misheard", fix: "Fix", needsDownload: "English needs a one-time download", download: "Download"
                 )
             )
         case .korean:
@@ -29,7 +29,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
                 whisperCode: "ko", questionsByIntonation: true, wordListUsesDictation: false,
                 prompts: SeatPrompts(
                     listening: "듣고 있어요…", translating: "번역 중…", couldNotTranslate: "번역하지 못했어요",
-                    mayBeMisheard: "잘못 들었을 수 있어요", needsDownload: "한국어는 한 번 다운로드해야 해요", download: "다운로드"
+                    mayBeMisheard: "잘못 들었을 수 있어요", fix: "고치기", needsDownload: "한국어는 한 번 다운로드해야 해요", download: "다운로드"
                 )
             )
         case .spanish:
@@ -39,7 +39,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
                 whisperCode: "es", questionsByIntonation: true, wordListUsesDictation: true,
                 prompts: SeatPrompts(
                     listening: "Escuchando…", translating: "Traduciendo…", couldNotTranslate: "No se pudo traducir",
-                    mayBeMisheard: "Puede que se haya oído mal", needsDownload: "Español necesita una descarga única", download: "Descargar"
+                    mayBeMisheard: "Puede que se haya oído mal", fix: "Corregir", needsDownload: "Español necesita una descarga única", download: "Descargar"
                 )
             )
         case .mandarin:
@@ -49,7 +49,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
                 whisperCode: "zh", questionsByIntonation: false, wordListUsesDictation: false,
                 prompts: SeatPrompts(
                     listening: "正在聆听…", translating: "翻译中…", couldNotTranslate: "无法翻译",
-                    mayBeMisheard: "可能听错了", needsDownload: "普通话需要下载一次", download: "下载"
+                    mayBeMisheard: "可能听错了", fix: "修改", needsDownload: "普通话需要下载一次", download: "下载"
                 )
             )
         case .cantonese:
@@ -61,7 +61,7 @@ public enum LanguageID: String, CaseIterable, Codable, CodingKeyRepresentable, S
                 whisperCode: "yue", questionsByIntonation: false, wordListUsesDictation: false,
                 prompts: SeatPrompts(
                     listening: "聽緊…", translating: "翻譯緊…", couldNotTranslate: "翻譯唔到",
-                    mayBeMisheard: "可能聽錯咗", needsDownload: "粵語需要下載一次", download: "下載"
+                    mayBeMisheard: "可能聽錯咗", fix: "改", needsDownload: "粵語需要下載一次", download: "下載"
                 )
             )
         }
@@ -104,6 +104,8 @@ public struct SeatPrompts: Sendable, Equatable {
     public let couldNotTranslate: String
     /// Marks a message the recognizer was unsure of (see `Misheard`).
     public let mayBeMisheard: String
+    /// Opens a message for correcting.
+    public let fix: String
     public let needsDownload: String
     public let download: String
 }

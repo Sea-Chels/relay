@@ -40,6 +40,7 @@ import RelayCore
     @Test func everyLanguageHasTheMarker() {
         for language in LanguageID.allCases {
             #expect(!language.info.prompts.mayBeMisheard.isEmpty)
+            #expect(!language.info.prompts.fix.isEmpty)
         }
     }
 }

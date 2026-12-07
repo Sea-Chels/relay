@@ -216,7 +216,7 @@ private struct LineBubble: View {
                     .foregroundStyle(Theme.Palette.muted)
             }
             if line.mayBeMisheard {
-                MisheardMarker(id: line.id, seat: line.seat, text: prompts.mayBeMisheard)
+                MisheardMarker(id: line.id, seat: line.seat, prompts: prompts)
             }
         }
         .bubble(isOwn: isOwn, accent: Theme.accent(line.seat))

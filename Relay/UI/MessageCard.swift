@@ -31,7 +31,7 @@ struct MessageCard: View {
                 .font(Theme.Typography.transcript)
                 .foregroundStyle(Theme.Palette.ink)
             if utterance.mayBeMisheard {
-                MisheardMarker(id: utterance.id, seat: utterance.seat, text: utterance.sourceLanguage.info.prompts.mayBeMisheard)
+                MisheardMarker(id: utterance.id, seat: utterance.seat, prompts: utterance.sourceLanguage.info.prompts)
             }
             ForEach(translations, id: \.language) { translation in
                 divider

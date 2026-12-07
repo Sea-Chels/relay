@@ -47,7 +47,9 @@ enum Theme {
     }
 
     enum Opacity {
-        static let ownBubble = 0.16
+        /// A color laid over a surface as a light wash.
+        static let tint = 0.16
+        static let ownBubble = tint
         static let secondaryText = 0.65
         static let glow = 0.35
         static let disabled = 0.4
@@ -133,6 +135,17 @@ extension View {
     /// At least as tall as a finger needs to hit it.
     func touchTarget() -> some View {
         frame(minHeight: Theme.Size.minTouchTarget)
+    }
+
+    /// Pill recipe for a warning that sits inside a message: a light warning wash on a card, so it reads
+    /// the same on either seat's bubble.
+    func warningChip() -> some View {
+        padding(.leading, Theme.Spacing.m)
+            .padding(.trailing, Theme.Spacing.xs)
+            .padding(.vertical, Theme.Spacing.xs)
+            .background(Theme.Palette.warning.opacity(Theme.Opacity.tint), in: Capsule())
+            .background(Theme.Palette.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.Palette.warning.opacity(Theme.Opacity.secondaryText)))
     }
 
     /// Card recipe for grouped content on the canvas.
