@@ -117,7 +117,7 @@ cd Packages/RelayCore && swift test   # core unit tests (run on the Mac, no simu
 xcodegen                              # regenerate the Xcode project after editing project.yml
 ```
 
-CI runs the core tests on every push and pull request.
+CI runs the core tests and builds the app on every push and pull request, with Xcode pinned (`XCODE_APP` in `.github/workflows/ci.yml`).
 
 ## Roadmap
 
