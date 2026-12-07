@@ -43,7 +43,6 @@ import Testing
         #expect(requirements == [
             .microphone, .speech(.english), .speech(.korean),
             .translation(from: .english, to: .korean), .translation(from: .korean, to: .english),
-            .spokenLanguageModel,
         ])
     }
 
@@ -62,16 +61,6 @@ import Testing
 
         report.set(.needsAction, for: .translation(from: .korean, to: .english))
         #expect(!report.isReadyOffline && !report.isChecking)
-    }
-
-    @Test func optionalSpokenLanguageModelNeverBlocksListening() {
-        var report = ReadinessReport(requirements: Requirement.all(for: [.english, .korean]))
-        for requirement in report.requirements {
-            report.set(.ready, for: requirement)
-        }
-        report.set(.needsAction, for: .spokenLanguageModel)
-        #expect(report.isReadyOffline)
-        #expect(report.missingDownloads(for: .english).isEmpty)
     }
 }
 

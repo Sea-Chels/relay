@@ -47,7 +47,6 @@ final class ReadinessModel {
             case .microphone: requestMicrophone()
             case .speech(let language): downloadSpeech(language)
             case .translation: queueTranslation(requirement)
-            case .spokenLanguageModel: downloadSpokenLanguageModel()
             }
         }
     }
@@ -113,29 +112,6 @@ final class ReadinessModel {
                 report.set(.working(progress: progress.fractionCompleted), for: requirement)
                 try? await Task.sleep(for: Self.progressPollInterval)
             }
-        }
-    }
-
-    // MARK: Spoken-language model
-
-    private func downloadSpokenLanguageModel() {
-        let requirement = Requirement.spokenLanguageModel
-        guard inProgress.insert(requirement).inserted else { return }
-        report.set(.working(progress: 0), for: requirement)
-        Task {
-            defer { inProgress.remove(requirement) }
-            do {
-                try await SpokenLanguageDetector.download { [weak self] fraction in
-                    Task { @MainActor in
-                        // Progress can arrive after the download settled; don't let it overwrite the result.
-                        guard let self, self.inProgress.contains(requirement) else { return }
-                        self.report.set(.working(progress: fraction), for: requirement)
-                    }
-                }
-            } catch {
-                lastError = "Language detection download failed: \(error.localizedDescription)"
-            }
-            await settle(requirement)
         }
     }
 
@@ -215,8 +191,6 @@ final class ReadinessModel {
             case .unsupported: return .unavailable
             @unknown default: return .unavailable
             }
-        case .spokenLanguageModel:
-            return SpokenLanguageDetector.isInstalled() ? .ready : .needsAction
         case .translation(let source, let target):
             let status = await LanguageAvailability().status(
                 from: source.info.translationLanguage, to: target.info.translationLanguage

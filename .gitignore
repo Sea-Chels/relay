@@ -15,6 +15,7 @@ xcuserdata/
 # Personal signing (Team ID)
 Config/Local.xcconfig
 
-# Large on-device models (Phase 5)
+# Large on-device models, fetched by Scripts/fetch-models.sh
 *.gguf
+Models/WhisperTiny/
 Relay/Info.plist

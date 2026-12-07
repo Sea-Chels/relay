@@ -57,6 +57,8 @@ final class AppModel {
     func launch() async {
         // Automatic speaker tags were removed; delete their downloaded model from phones that had it.
         ModelStorage.removeRetired(folderName: "SpeakerModel")
+        // The language-detection model now ships in the app; delete the copy older builds downloaded.
+        ModelStorage.removeRetired(folderName: "SpokenLanguageModel")
         do {
             let store = try ConversationStore.open()
             self.store = store
