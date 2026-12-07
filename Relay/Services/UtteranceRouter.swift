@@ -18,11 +18,12 @@ final class UtteranceRouter: Sendable {
     /// Times are seconds since listening began, on the same clock as the timestamps sent to recognizers.
     enum Event: Sendable {
         case speechStarted
-        /// `speechSeconds` is talking time only: from detected onset to where the closing quiet began.
+        /// `speechSeconds` is talking time only: from detected `onset` to where the closing quiet began.
         /// `finalizeThrough` holds, per sink in order, the latest time that recognizer has audio for.
         /// `samples` is the utterance as 16 kHz mono audio.
         case speechEnded(
-            start: TimeInterval, speechSeconds: TimeInterval, finalizeThrough: [TimeInterval], samples: [Float]
+            start: TimeInterval, onset: TimeInterval, speechSeconds: TimeInterval,
+            finalizeThrough: [TimeInterval], samples: [Float]
         )
     }
 
@@ -89,7 +90,7 @@ final class UtteranceRouter: Sendable {
                 Diagnostics.audio.info("speech ended at \(end, format: .fixed(precision: 2))s")
                 let speechSeconds = max(0, end - state.speechOnset - state.detector.settings.hangover)
                 return .speechEnded(
-                    start: state.utteranceStart, speechSeconds: speechSeconds,
+                    start: state.utteranceStart, onset: state.speechOnset, speechSeconds: speechSeconds,
                     finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
                     samples: state.recorder.samples
                 )
@@ -113,7 +114,7 @@ final class UtteranceRouter: Sendable {
             let end = state.clock
             Diagnostics.audio.info("speech cut off at \(end, format: .fixed(precision: 2))s by stop")
             return .speechEnded(
-                start: state.utteranceStart, speechSeconds: max(0, state.clock - state.speechOnset),
+                start: state.utteranceStart, onset: state.speechOnset, speechSeconds: max(0, state.clock - state.speechOnset),
                 finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
                 samples: state.recorder.samples
             )

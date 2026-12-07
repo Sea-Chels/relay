@@ -13,7 +13,16 @@ final class ListeningController {
 
     private(set) var state: State = .off
 
-    @ObservationIgnored var onUtterance: ((Hypothesis) -> Void)?
+    /// A finished message, with when the talking happened and how loud it was (see `AudioMath.speechLevel`),
+    /// so phones in a shared conversation can tell which of them heard it closest.
+    struct Heard {
+        let hypothesis: Hypothesis
+        let start: Date
+        let end: Date
+        let level: Float
+    }
+
+    @ObservationIgnored var onUtterance: ((Heard) -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()
@@ -30,6 +39,8 @@ final class ListeningController {
     /// Bumped on every start/stop. An older run's events no longer change `state`, and a start abandoned
     /// mid-open is discarded; sentences it already heard still finish.
     @ObservationIgnored private var run = 0
+    /// When the mic started, so the router's seconds-since-start become wall-clock times other phones share.
+    @ObservationIgnored private var listeningSince = Date.now
 
     func start(languages: [LanguageID]) {
         guard state == .off else { return }
@@ -117,6 +128,7 @@ final class ListeningController {
                 handle(event, current: run == self.run)
             }
         }
+        listeningSince = .now
         try microphone.start(into: router, format: format)
     }
 
@@ -142,15 +154,20 @@ final class ListeningController {
         switch event {
         case .speechStarted:
             if current { state = .hearing }
-        case .speechEnded(let start, let speechSeconds, let finalizeThrough, let samples):
+        case .speechEnded(let start, let onset, let speechSeconds, let finalizeThrough, let samples):
             if current { state = .listening }
-            resolve(from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples)
+            let talkStart = listeningSince.addingTimeInterval(onset)
+            resolve(
+                from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples,
+                talking: talkStart...talkStart.addingTimeInterval(speechSeconds)
+            )
         }
     }
 
     /// `ends` lines up with `streams`: each recognizer is finalized through the audio it actually received.
     private func resolve(
-        from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float]
+        from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float],
+        talking: ClosedRange<Date>
     ) {
         let work = Array(zip(streams, ends))
         let languages = streams.map(\.language)
@@ -224,7 +241,10 @@ final class ListeningController {
                 \(Diagnostics.milliseconds(since: began)) ms after speech ended
                 """)
             guard let winner else { return }
-            onUtterance?(winner)
+            onUtterance?(Heard(
+                hypothesis: winner, start: talking.lowerBound, end: talking.upperBound,
+                level: AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
+            ))
         }
     }
 
