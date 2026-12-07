@@ -1,5 +1,6 @@
 import RelayCore
 import SwiftUI
+import UIKit
 
 /// Every shared visual value lives here; views reference these instead of re-typing literals.
 enum Theme {
@@ -8,50 +9,123 @@ enum Theme {
         static let s: CGFloat = 8
         static let m: CGFloat = 12
         static let l: CGFloat = 16
+        static let xl: CGFloat = 24
     }
 
     enum Radius {
-        static let bubble: CGFloat = 16
-        static let control: CGFloat = 14
+        static let bubble: CGFloat = 22
+        static let card: CGFloat = 20
+        static let chip: CGFloat = 999
     }
 
     enum Size {
-        static let talkButtonHeight: CGFloat = 72
         static let minTouchTarget: CGFloat = 44
-        static let toolbarIcon: CGFloat = 20
+        static let micOrb: CGFloat = 64
+        static let micGlow: CGFloat = 96
+        static let toolbarIcon: CGFloat = 18
+        static let progressRing: CGFloat = 26
+        static let ringLine: CGFloat = 3
+        static let bubbleMaxWidthFraction: CGFloat = 0.85
     }
 
     enum Motion {
-        static let listeningPulse: Animation = .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
-        static let pulseScale: CGFloat = 1.04
+        static let breathe: Animation = .easeInOut(duration: 1.4).repeatForever(autoreverses: true)
+        static let speaking: Animation = .easeInOut(duration: 0.45).repeatForever(autoreverses: true)
+        static let settle: Animation = .spring(response: 0.35, dampingFraction: 0.85)
+        static let glowScale: CGFloat = 1.18
     }
 
     enum Opacity {
-        static let ownBubble = 0.18
-        static let secondaryText = 0.7
-        static let blockedControl = 0.35
+        static let ownBubble = 0.16
+        static let secondaryText = 0.65
+        static let glow = 0.35
+        static let disabled = 0.4
+        static let hairline = 0.08
+    }
+
+    enum Palette {
+        /// Near seat: the phone's owner.
+        static let indigo = dynamic(light: 0x4F5BD5, dark: 0x8E97FF)
+        /// Far seat: the person across the table.
+        static let coral = dynamic(light: 0xE0674F, dark: 0xFF8E78)
+        static let canvas = dynamic(light: 0xF6F3EE, dark: 0x111214)
+        static let card = dynamic(light: 0xFFFFFF, dark: 0x1C1D21)
+        static let ink = dynamic(light: 0x1D1C1A, dark: 0xF2F0EC)
+        static let muted = dynamic(light: 0x7A766F, dark: 0x9A979F)
+        static let success = dynamic(light: 0x2E9E6A, dark: 0x5BD69B)
+        static let warning = dynamic(light: 0xD98A1C, dark: 0xF4B550)
+        static let danger = dynamic(light: 0xC8423A, dark: 0xFF7A70)
+
+        private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+            Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+        }
+    }
+
+    enum Typography {
+        static let transcript = Font.system(.title3, design: .rounded)
+        static let live = Font.system(.title3, design: .rounded).italic()
+        static let chip = Font.system(.subheadline, design: .rounded).weight(.semibold)
+        static let caption = Font.system(.caption, design: .rounded)
+        static let title = Font.system(.headline, design: .rounded)
+        static let status = Font.system(.footnote, design: .rounded).weight(.medium)
     }
 
     static func accent(_ seat: Seat) -> Color {
         switch seat {
-        case .near: .blue
-        case .far: .orange
+        case .near: Palette.indigo
+        case .far: Palette.coral
         }
     }
+}
 
-    static let otherBubble = Color(.secondarySystemBackground)
-    static let screenBackground = Color(.systemBackground)
-    static let divider = Color(.separator)
+private extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1
+        )
+    }
 }
 
 extension View {
-    /// Chat bubble recipe: own messages tinted with the seat accent, the other person's neutral.
+    /// Chat bubble recipe: own messages tinted with the speaker's accent, the other person's on a plain card.
     func bubble(isOwn: Bool, accent: Color) -> some View {
-        padding(.horizontal, Theme.Spacing.m)
-            .padding(.vertical, Theme.Spacing.s)
+        padding(.horizontal, Theme.Spacing.l)
+            .padding(.vertical, Theme.Spacing.m)
             .background(
-                isOwn ? accent.opacity(Theme.Opacity.ownBubble) : Theme.otherBubble,
+                isOwn ? AnyShapeStyle(accent.opacity(Theme.Opacity.ownBubble)) : AnyShapeStyle(Theme.Palette.card),
                 in: RoundedRectangle(cornerRadius: Theme.Radius.bubble, style: .continuous)
             )
+    }
+
+    /// Card recipe for grouped content on the canvas.
+    func card() -> some View {
+        padding(Theme.Spacing.l)
+            .background(Theme.Palette.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+}
+
+/// A thin circular progress indicator; spins when progress is unknown.
+struct ProgressRing: View {
+    let progress: Double?
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(tint.opacity(Theme.Opacity.glow), lineWidth: Theme.Size.ringLine)
+            if let progress {
+                Circle()
+                    .trim(from: 0, to: max(0.02, progress))
+                    .stroke(tint, style: StrokeStyle(lineWidth: Theme.Size.ringLine, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(Theme.Motion.settle, value: progress)
+            } else {
+                ProgressView().tint(tint)
+            }
+        }
+        .frame(width: Theme.Size.progressRing, height: Theme.Size.progressRing)
+        .accessibilityElement()
+        .accessibilityLabel("Downloading")
+        .accessibilityValue(progress.map { "\(Int($0 * 100)) percent" } ?? "")
     }
 }

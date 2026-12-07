@@ -2,6 +2,7 @@ import RelayCore
 import SwiftUI
 
 /// The split screen: the far seat is drawn upside down so the person across the table reads it.
+/// One mic orb in the middle starts and stops open-mic listening for both.
 struct ConversationView: View {
     let onOpenSetup: () -> Void
     @Environment(AppModel.self) private var model
@@ -10,39 +11,96 @@ struct ConversationView: View {
         VStack(spacing: 0) {
             SeatPanel(seat: .far)
                 .rotationEffect(.degrees(180))
-            toolbar
+            controlBar
             SeatPanel(seat: .near)
         }
-        .background(Theme.screenBackground)
+        .background(Theme.Palette.canvas.ignoresSafeArea())
     }
 
-    private var toolbar: some View {
+    private var controlBar: some View {
         HStack {
-            Button {
-                model.startNewConversation()
-            } label: {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: Theme.Size.toolbarIcon))
-                    .frame(minWidth: Theme.Size.minTouchTarget, minHeight: Theme.Size.minTouchTarget)
-            }
-            .accessibilityLabel("New conversation")
-            .disabled(model.talk != .idle)
-
+            iconButton("square.and.pencil", label: "New conversation") { model.startNewConversation() }
             Spacer()
-            Text(AppInfo.displayName)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            MicOrb(state: model.listener.state, enabled: model.canListen) { model.toggleListening() }
             Spacer()
-
-            Button(action: onOpenSetup) {
-                Image(systemName: "arrow.down.circle")
-                    .font(.system(size: Theme.Size.toolbarIcon))
-                    .frame(minWidth: Theme.Size.minTouchTarget, minHeight: Theme.Size.minTouchTarget)
-            }
-            .accessibilityLabel("Offline setup")
+            iconButton("gearshape", label: "Offline setup", action: onOpenSetup)
         }
-        .padding(.horizontal, Theme.Spacing.s)
-        .overlay(alignment: .top) { Theme.divider.frame(height: 1) }
-        .overlay(alignment: .bottom) { Theme.divider.frame(height: 1) }
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.vertical, Theme.Spacing.xs)
+        .overlay(alignment: .top) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
+        .overlay(alignment: .bottom) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
+    }
+
+    private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: Theme.Size.toolbarIcon, weight: .medium))
+                .foregroundStyle(Theme.Palette.muted)
+                .frame(width: Theme.Size.minTouchTarget, height: Theme.Size.minTouchTarget)
+                .background(Theme.Palette.card, in: Circle())
+        }
+        .accessibilityLabel(label)
+    }
+}
+
+/// The open-mic toggle. Breathes while listening, pulses faster while someone is speaking.
+private struct MicOrb: View {
+    let state: ListeningController.State
+    let enabled: Bool
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var animating = false
+
+    private var isOn: Bool { state != .off }
+    private var gradient: LinearGradient {
+        LinearGradient(
+            colors: [Theme.Palette.indigo, Theme.Palette.coral], startPoint: .bottomLeading, endPoint: .topTrailing
+        )
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if isOn {
+                    Circle()
+                        .fill(gradient)
+                        .opacity(Theme.Opacity.glow)
+                        .frame(width: Theme.Size.micGlow, height: Theme.Size.micGlow)
+                        .scaleEffect(animating && !reduceMotion ? Theme.Motion.glowScale : 1)
+                        .blur(radius: Theme.Spacing.m)
+                }
+                Circle()
+                    .fill(isOn ? AnyShapeStyle(gradient) : AnyShapeStyle(Theme.Palette.card))
+                    .frame(width: Theme.Size.micOrb, height: Theme.Size.micOrb)
+                    .shadow(color: Theme.Palette.ink.opacity(Theme.Opacity.hairline), radius: Theme.Spacing.s, y: 2)
+                Image(systemName: icon)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(isOn ? .white : Theme.Palette.ink)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(width: Theme.Size.micGlow, height: Theme.Size.micGlow)
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled || isOn ? 1 : Theme.Opacity.disabled)
+        .disabled(!enabled && !isOn)
+        .onChange(of: state, initial: true) { _, newState in
+            animating = false
+            guard newState != .off, !reduceMotion else { return }
+            withAnimation(newState == .hearing ? Theme.Motion.speaking : Theme.Motion.breathe) {
+                animating = true
+            }
+        }
+        .accessibilityLabel(isOn ? "Stop listening" : "Start listening")
+        .accessibilityValue(state == .hearing ? "Hearing speech" : isOn ? "Listening" : "Off")
+        .accessibilityHint(enabled || isOn ? "" : "Finish offline setup first")
+    }
+
+    private var icon: String {
+        switch state {
+        case .off: "mic.fill"
+        case .listening: "waveform"
+        case .hearing: "waveform.badge.mic"
+        }
     }
 }

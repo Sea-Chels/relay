@@ -10,23 +10,36 @@ struct RelayApp: App {
         WindowGroup {
             root
                 .environment(model)
-                .task { await model.launch() }
+                .fontDesign(.rounded)
+                .tint(Theme.Palette.indigo)
+                .task {
+                    await model.launch()
+                    showingSetup = !model.readiness.report.isReadyOffline
+                }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .background { model.enteredBackground() }
+                    switch phase {
+                    case .background: model.enteredBackground()
+                    case .active: model.becameActive()
+                    default: break
+                    }
                 }
         }
     }
 
     @ViewBuilder
     private var root: some View {
-        let report = model.readiness.report
         Group {
-            if report.requirements.isEmpty || (report.isChecking && !showingSetup) {
+            if model.readiness.report.requirements.isEmpty {
                 ProgressView()
-            } else if showingSetup || !report.isReadyOffline {
-                SetupView { showingSetup = false }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.Palette.canvas.ignoresSafeArea())
             } else {
                 ConversationView { showingSetup = true }
+                    .translationPrompts(from: model.readiness, active: !showingSetup)
+                    .sheet(isPresented: $showingSetup) {
+                        SetupView { showingSetup = false }
+                            .environment(model)
+                    }
             }
         }
         // Covers the conversation whenever the app isn't frontmost, so the app-switcher snapshot shows nothing.
@@ -41,10 +54,10 @@ struct RelayApp: App {
 private struct PrivacyShield: View {
     var body: some View {
         ZStack {
-            Theme.screenBackground
+            Theme.Palette.canvas
             Image(systemName: "lock.fill")
                 .font(.largeTitle)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.Palette.muted)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

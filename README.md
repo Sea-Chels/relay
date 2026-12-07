@@ -4,16 +4,18 @@
 
 An iPhone app for face-to-face conversations across languages. It works **100% offline** after a one-time setup, and **conversation data never leaves the phone**.
 
-**Status:** Phase 1, two-language tap-to-talk. Korean ↔ English is the primary pair. Spanish, Mandarin and Cantonese are already in the language catalog.
+**Status:** Phase 2, open-mic conversation in two languages. Korean ↔ English is the primary pair. Spanish, Mandarin and Cantonese are already in the language catalog.
 
-## How it works (Phase 1)
+## How it works
 
-The screen is split in two. The top half is drawn upside down for the person across the table, and the bottom half faces you. Each half has a language selector and a talk button:
+The screen is split in two. The top half is drawn upside down for the person across the table, and the bottom half faces you. Each half picks its language, then one tap on the mic orb in the middle starts listening for both of you:
 
-- **Hold** the button, speak, and release to translate.
-- **Tap** once to keep listening hands-free, then tap again to translate.
+1. A voice-activity detector (`VoiceActivityDetector`, adaptive to background noise) cuts the audio into utterances.
+2. Each utterance goes to one on-device `SpeechAnalyzer` per seated language **in parallel**.
+3. `LanguageResolver` picks the real language from recognizer confidence, Apple's on-device text classifier, and script (Hangul vs Latin vs Han).
+4. The text lands on that speaker's side and is translated with Apple's on-device `Translation` framework for the other side.
 
-Each half shows the whole conversation in its own language. Speech recognition uses Apple's on-device `SpeechAnalyzer`, and translation uses Apple's on-device `Translation` framework.
+If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
 
 ## Requirements
 
@@ -45,7 +47,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
 |---|---|
 | Speech → text | On-device `SpeechAnalyzer`. Audio is never recorded to disk or sent anywhere. |
 | Translation | On-device Apple Translation packs. |
-| Microphone | Open only while a talk button is active (orange dot = listening). |
+| Microphone | Open only while the mic orb is on (orange dot = listening). Off whenever the app leaves the screen. |
 | Saved conversations | Each file is sealed with **AES-256-GCM** (CryptoKit). The key lives in the Keychain as `WhenUnlockedThisDeviceOnly`: it never syncs to iCloud, never goes into backups, and can't be read while the phone is locked. |
 | Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
 | App switcher | The screen is covered whenever the app isn't frontmost. |
@@ -62,14 +64,16 @@ Config/Signing.xcconfig     includes your git-ignored Local.xcconfig
 Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `swift test`
   Language.swift            the language catalog: one entry per language
   Conversation.swift        utterances, translations, per-reader transcript
-  Talk.swift                tap/hold-to-talk state machine
+  VoiceActivityDetector.swift  splits the mic stream into utterances
+  LanguageResolver.swift    decides which language an utterance was in
   Readiness.swift           what must be installed before going offline
   SealedCodec.swift         AES-GCM seal/open for anything written to disk
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator)
-  Services/                 AudioCapture, TranscriptionSession, AppleTranslator,
+  App/ListeningController   open-mic orchestration: recognizers per language, resolution
+  Services/                 MicrophoneStream, UtteranceRouter, TranscriptionSession, AppleTranslator,
                             ReadinessModel, ConversationStore, ConversationKeychain
-  UI/                       Theme tokens, ConversationView, SeatPanel, TalkButton, SetupView
+  UI/                       Theme (palette, type, recipes), ConversationView, SeatPanel, SetupView
 ```
 
 ## Adding a language
@@ -87,8 +91,8 @@ CI runs the core tests on every push and pull request.
 
 ## Roadmap
 
-1. **Tap-to-talk, two languages** ← current
-2. Hands-free: VAD segmentation, parallel transcribers, language resolver
+1. Tap-to-talk, two languages ✓
+2. **Hands-free: VAD segmentation, parallel transcribers, language resolver** ← current
 3. Speaker separation (FluidAudio diarization and enrollment)
 4. 3+ languages and guest phones (MultipeerConnectivity)
 5. Accuracy upgrade: TranslateGemma 4B via llama.cpp refines Apple's draft
