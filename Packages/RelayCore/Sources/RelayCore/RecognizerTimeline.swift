@@ -7,8 +7,17 @@ public struct RecognizerTimeline: Sendable {
     /// Gaps shorter than this are rounding, not skipped silence.
     public static let gapTolerance: TimeInterval = 0.005
 
+    /// Margin for CMTime rounding when asking a recognizer to finalize through the end of its audio.
+    public static let finalizeMargin: TimeInterval = 0.001
+
     /// Where the next buffer starts if it simply follows the last one.
     public private(set) var nextStart: TimeInterval = 0
+
+    /// The latest time a recognizer can be asked to finalize through right now. Asking for a later time
+    /// makes it wait for audio that may not come until the next utterance.
+    public var finalizableThrough: TimeInterval {
+        max(0, nextStart - Self.finalizeMargin)
+    }
 
     public init() {}
 

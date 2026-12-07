@@ -19,7 +19,8 @@ final class UtteranceRouter: Sendable {
     enum Event: Sendable {
         case speechStarted
         /// `speechSeconds` is talking time only: from detected onset to where the closing quiet began.
-        case speechEnded(start: TimeInterval, end: TimeInterval, speechSeconds: TimeInterval)
+        /// `finalizeThrough` holds, per sink in order, the latest time that recognizer has audio for.
+        case speechEnded(start: TimeInterval, speechSeconds: TimeInterval, finalizeThrough: [TimeInterval])
     }
 
     fileprivate struct State {
@@ -81,7 +82,10 @@ final class UtteranceRouter: Sendable {
                 let end = state.clock
                 Diagnostics.audio.info("speech ended at \(end, format: .fixed(precision: 2))s")
                 let speechSeconds = max(0, end - state.speechOnset - state.detector.settings.hangover)
-                return .speechEnded(start: state.utteranceStart, end: end, speechSeconds: speechSeconds)
+                return .speechEnded(
+                    start: state.utteranceStart, speechSeconds: speechSeconds,
+                    finalizeThrough: state.sinks.map(\.timeline.finalizableThrough)
+                )
             case nil:
                 if state.detector.isSpeaking {
                     state.deliver(buffer, at: time)

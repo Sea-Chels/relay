@@ -108,19 +108,21 @@ final class ListeningController {
         switch event {
         case .speechStarted:
             state = .hearing
-        case .speechEnded(let start, let end, let speechSeconds):
+        case .speechEnded(let start, let speechSeconds, let finalizeThrough):
             state = .listening
-            resolve(from: start, through: end, speechSeconds: speechSeconds)
+            resolve(from: start, through: finalizeThrough, speechSeconds: speechSeconds)
         }
     }
 
-    private func resolve(from start: TimeInterval, through end: TimeInterval, speechSeconds: TimeInterval) {
-        let streams = self.streams
+    /// `ends` lines up with `streams`: each recognizer is finalized through the audio it actually received.
+    private func resolve(from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval) {
+        let work = Array(zip(streams, ends))
+        let began = ContinuousClock.now
         let previous = resolving
         let run = run
         resolving = Task {
             let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in
-                for stream in streams {
+                for (stream, end) in work {
                     group.addTask { try? await stream.reading(from: start, through: end) }
                 }
                 var collected: [Hypothesis] = []
@@ -139,7 +141,12 @@ final class ListeningController {
                     """)
             }
             let winner = LanguageResolver.resolve(hypotheses, speechSeconds: speechSeconds)
-            Diagnostics.speech.info("resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)")")
+            let elapsed = (ContinuousClock.now - began).components
+            let milliseconds = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
+            Diagnostics.speech.info("""
+                resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
+                \(milliseconds) ms after speech ended
+                """)
             guard run == self.run, let winner else { return }
             onUtterance?(winner)
         }

@@ -206,6 +206,14 @@ private func feed(
         #expect(abs(timeline.nextStart - 3.52) < 1e-9)
     }
 
+    @Test func finalizeTimeStaysInsideAudioActuallySent() {
+        var timeline = RecognizerTimeline()
+        #expect(timeline.finalizableThrough == 0)
+        _ = timeline.place(intendedStart: 0, duration: 1.4995)
+        #expect(timeline.finalizableThrough < 1.4995)
+        #expect(timeline.finalizableThrough > 1.49)
+    }
+
     @Test func intendedStartBeforeTimelineEndNeverGoesBackwards() {
         var timeline = RecognizerTimeline()
         _ = timeline.place(intendedStart: 0, duration: 1.001)
