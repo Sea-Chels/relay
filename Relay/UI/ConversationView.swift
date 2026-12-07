@@ -21,7 +21,27 @@ struct ConversationView: View {
         .background(Theme.Palette.canvas.ignoresSafeArea())
     }
 
+    /// The orb sits in the bar's layout, not over it, so the bar grows to fit the orb, its glow and
+    /// caption, and the dividers stay clear of them.
     private var controlBar: some View {
+        ZStack(alignment: .top) {
+            sideButtons
+                .frame(height: Theme.Size.micGlow)
+            MicOrb(state: model.listener.state, enabled: model.canListen, languages: model.seatLanguages.all) {
+                model.toggleListening()
+            }
+        }
+        .sheet(isPresented: $showingHistory) {
+            HistoryView { showingHistory = false }
+                .environment(model)
+        }
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.vertical, Theme.Spacing.xs)
+        .overlay(alignment: .top) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
+        .overlay(alignment: .bottom) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
+    }
+
+    private var sideButtons: some View {
         HStack(spacing: Theme.Spacing.s) {
             iconButton("arrow.counterclockwise", label: "New or clear conversation") { confirmingReset = true }
                 .disabled(model.conversation.utterances.isEmpty)
@@ -35,19 +55,6 @@ struct ConversationView: View {
             Spacer()
             iconButton("gearshape", label: "Settings", action: onOpenSettings)
         }
-        .overlay {
-            MicOrb(state: model.listener.state, enabled: model.canListen, languages: model.seatLanguages.all) {
-                model.toggleListening()
-            }
-        }
-        .sheet(isPresented: $showingHistory) {
-            HistoryView { showingHistory = false }
-                .environment(model)
-        }
-        .padding(.horizontal, Theme.Spacing.xl)
-        .padding(.vertical, Theme.Spacing.xs)
-        .overlay(alignment: .top) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
-        .overlay(alignment: .bottom) { Theme.Palette.ink.opacity(Theme.Opacity.hairline).frame(height: 1) }
     }
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
