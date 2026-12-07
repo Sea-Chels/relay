@@ -1,0 +1,147 @@
+import Foundation
+
+/// Pitch of voiced speech, by normalized autocorrelation. Small and dependency-free: good enough to
+/// see whether a voice rises at the end of a sentence, not for music.
+public enum PitchTracker {
+    public static let range: ClosedRange<Double> = 70...400
+    /// Below this normalized correlation a frame is noise or a consonant, not a voiced vowel.
+    static let voicing = 0.6
+
+    /// The fundamental frequency of one frame in Hz, or nil when it isn't clearly voiced.
+    public static func frequency(of frame: ArraySlice<Float>, sampleRate: Double) -> Double? {
+        let samples = Array(frame)
+        let shortest = Int(sampleRate / range.upperBound)
+        let longest = min(Int(sampleRate / range.lowerBound), samples.count / 2)
+        guard shortest > 0, longest > shortest else { return nil }
+        var correlations: [(lag: Int, value: Double)] = []
+        for lag in shortest...longest {
+            var cross = 0.0, head = 0.0, tail = 0.0
+            for index in 0..<(samples.count - lag) {
+                let a = Double(samples[index]), b = Double(samples[index + lag])
+                cross += a * b
+                head += a * a
+                tail += b * b
+            }
+            guard head > 0, tail > 0 else { continue }
+            correlations.append((lag, cross / (head * tail).squareRoot()))
+        }
+        guard let peak = correlations.map(\.value).max(), peak >= voicing else { return nil }
+        // The first peak close to the best one is the true period; later ones are its multiples.
+        guard var index = correlations.firstIndex(where: { $0.value >= peak * 0.9 }) else { return nil }
+        while index + 1 < correlations.count, correlations[index + 1].value > correlations[index].value {
+            index += 1
+        }
+        // Fit a parabola through the peak and its neighbours for a period between whole samples.
+        var lag = Double(correlations[index].lag)
+        if index > 0, index + 1 < correlations.count {
+            let (left, middle, right) = (correlations[index - 1].value, correlations[index].value, correlations[index + 1].value)
+            let curvature = left - 2 * middle + right
+            if curvature < 0 { lag += 0.5 * (left - right) / curvature }
+        }
+        return sampleRate / lag
+    }
+}
+
+/// How a sentence's pitch moves at its end.
+public enum Intonation {
+    public struct Settings: Sendable {
+        public var frameSeconds = 0.04
+        public var hopSeconds = 0.02
+        /// The sentence's ending: its last voiced stretch of this length…
+        public var endingSeconds = 0.3
+        /// …compared with the voiced speech just before it.
+        public var bodySeconds = 0.8
+        /// Frames quieter than this, relative to the loudest, are background and ignored.
+        public var quietDecibels: Float = -30
+        public var minimumFrames = 4
+
+        public init() {}
+    }
+
+    /// Semitones the voice rises (positive) or falls over the sentence's ending, or nil when there
+    /// isn't enough voiced speech to tell.
+    public static func finalRise(of input: [Float], sampleRate inputRate: Double, settings: Settings = Settings()) -> Double? {
+        // Speech pitch sits far below 4 kHz, so half of 16 kHz loses nothing and quarters the work.
+        let (samples, sampleRate) = inputRate >= 16_000 ? (halved(input), inputRate / 2) : (input, inputRate)
+        let frame = Int(settings.frameSeconds * sampleRate), hop = Int(settings.hopSeconds * sampleRate)
+        guard frame > 0, hop > 0, samples.count >= frame else { return nil }
+        let starts = Array(stride(from: 0, through: samples.count - frame, by: hop))
+        let levels = starts.map { AudioMath.rmsDecibels(of: samples[$0..<($0 + frame)]) }
+        guard let loudest = levels.max() else { return nil }
+
+        let needed = Int((settings.endingSeconds + settings.bodySeconds) / settings.hopSeconds)
+        var pitches: [Double] = []
+        for (start, level) in zip(starts, levels).reversed() where level >= loudest + settings.quietDecibels {
+            if let pitch = PitchTracker.frequency(of: samples[start..<(start + frame)], sampleRate: sampleRate) {
+                pitches.insert(pitch, at: 0)
+            }
+            if pitches.count >= needed { break }
+        }
+        let endingCount = Int(settings.endingSeconds / settings.hopSeconds)
+        guard pitches.count >= endingCount + settings.minimumFrames else { return nil }
+        let ending = median(pitches.suffix(endingCount))
+        let body = median(pitches.dropLast(endingCount))
+        guard ending > 0, body > 0 else { return nil }
+        return 12 * log2(ending / body)
+    }
+
+    private static func halved(_ samples: [Float]) -> [Float] {
+        stride(from: 0, to: samples.count - 1, by: 2).map { (samples[$0] + samples[$0 + 1]) / 2 }
+    }
+
+    private static func median<C: Collection>(_ values: C) -> Double where C.Element == Double {
+        let sorted = values.sorted()
+        return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+    }
+}
+
+/// Puts back the question mark a recognizer leaves off when only the voice or the ending says "question".
+public enum QuestionMark {
+    /// A rise this large at the end reads as a question. A falling or flat statement is near 0 or below.
+    public static let risingSemitones = 3.0
+
+    public static func punctuate(_ text: String, language: LanguageID, finalRise: Double?) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasSuffix("?"), !trimmed.hasSuffix("？") else { return text }
+        let rising = language.info.questionsByIntonation && (finalRise ?? 0) >= risingSemitones
+        guard rising || KoreanEndings.isQuestion(trimmed, language: language) else { return text }
+        var body = trimmed
+        while let last = body.last, ".。!！".contains(last) {
+            body.removeLast()
+        }
+        return language == .spanish && !body.hasPrefix("¿") ? "¿\(body)?" : "\(body)?"
+    }
+}
+
+/// Korean sentence endings that only ever ask. Each rule is checked in order; the tests cover
+/// look-alikes that must not match (니까 "because", 아니 "no").
+public enum KoreanEndings {
+    private static let hangulBase: UInt32 = 0xAC00
+    private static let finalRieul: UInt32 = 8
+    private static let finalBieup: UInt32 = 17
+
+    public static func isQuestion(_ text: String, language: LanguageID) -> Bool {
+        guard language == .korean else { return false }
+        let syllables = text.unicodeScalars.filter { (0xAC00...0xD7A3).contains($0.value) }.map(\.value)
+        guard let last = syllables.last else { return false }
+        let tail = String(String.UnicodeScalarView(syllables.suffix(3).compactMap(Unicode.Scalar.init)))
+        let before = { (offset: Int) -> UInt32? in
+            syllables.count > offset ? syllables[syllables.count - 1 - offset] : nil
+        }
+        // -ㅂ니까 (갑니까, 습니까); not 가니까 "because".
+        if tail.hasSuffix("니까"), let stem = before(2), finalConsonant(of: stem) == finalBieup { return true }
+        // -ㄹ까 / -ㄹ까요 (할까요, 갈까); not 바쁘니까요.
+        if last == scalar("까"), let stem = before(1), finalConsonant(of: stem) == finalRieul { return true }
+        if tail.hasSuffix("까요"), let stem = before(2), finalConsonant(of: stem) == finalRieul { return true }
+        if tail.hasSuffix("나요") || tail.hasSuffix("냐") { return true }
+        return false
+    }
+
+    private static func finalConsonant(of syllable: UInt32) -> UInt32 {
+        (syllable - hangulBase) % 28
+    }
+
+    private static func scalar(_ character: String) -> UInt32 {
+        character.unicodeScalars.first?.value ?? 0
+    }
+}
