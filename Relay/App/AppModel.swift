@@ -23,6 +23,8 @@ final class AppModel {
     @ObservationIgnored private var pendingSave: Conversation?
     @ObservationIgnored private var saveLoop: Task<Void, Never>?
 
+    /// After this, a translation still running shows as failed; it replaces the failure if it lands later.
+    private static let translationPatience: Duration = .seconds(10)
     private static let seatLanguagesKey = "seatLanguages"
     private static let settingsKey = "settings"
 
@@ -124,14 +126,30 @@ final class AppModel {
             .filter { !translationsInFlight.contains($0.key) && !failedTranslations.contains($0.key) }
         for job in jobs {
             translationsInFlight.insert(job.key)
+            let pair = "\(job.source.rawValue)→\(job.target.rawValue)"
+            let began = ContinuousClock.now
+            let watchdog = Task {
+                try await Task.sleep(for: Self.translationPatience)
+                Diagnostics.translation.error("\(pair, privacy: .public) still running after 10 s; shown as failed")
+                failedTranslations.insert(job.key)
+            }
             Task {
-                defer { translationsInFlight.remove(job.key) }
+                defer {
+                    watchdog.cancel()
+                    translationsInFlight.remove(job.key)
+                }
                 do {
                     let result = try await translator.translate(job)
+                    Diagnostics.translation.info("\(pair, privacy: .public) done in \(Diagnostics.milliseconds(since: began)) ms")
+                    failedTranslations.remove(job.key)
                     guard conversation.record(result, for: job.key) else { return }
                     save()
                     announceIfNeeded(job, result)
                 } catch {
+                    Diagnostics.translation.error("""
+                        \(pair, privacy: .public) failed after \(Diagnostics.milliseconds(since: began)) ms: \
+                        \(String(describing: error), privacy: .public)
+                        """)
                     failedTranslations.insert(job.key)
                 }
             }
