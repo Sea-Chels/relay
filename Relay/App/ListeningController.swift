@@ -177,8 +177,12 @@ final class ListeningController {
                 await Self.recoverFiller(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
             case .nothing: nil
             }
-            let intonation = await rise
+            let contour = await rise
+            let intonation = Intonation.measure(contour)
             let finalRise = intonation?.semitones
+            #if DEBUG
+            Self.logContour(contour)
+            #endif
             let winner = decided.map {
                 Hypothesis(
                     language: $0.language,
@@ -190,6 +194,7 @@ final class ListeningController {
                 intonation: \(intonation.map {
                     String(format: "%.0f → %.0f Hz, %+.1f semitones", $0.bodyHz, $0.endingHz, $0.semitones)
                 } ?? "unmeasured"), \
+                recognizer \(decided?.text.hasSuffix("?") == true ? "wrote ?" : "wrote no ?"), \
                 question mark \(winner?.text != decided?.text ? "added" : "unchanged")
                 """)
             Diagnostics.speech.info("""
@@ -202,9 +207,25 @@ final class ListeningController {
     }
 
     @concurrent
-    private static func finalRise(of samples: [Float]) async -> Intonation.Measurement? {
-        Intonation.measure(samples, sampleRate: SpokenLanguageDetector.sampleRate)
+    private static func finalRise(of samples: [Float]) async -> [Intonation.Frame] {
+        Intonation.contour(samples, sampleRate: SpokenLanguageDetector.sampleRate)
     }
+
+    #if DEBUG
+    /// The pitch curve of the sentence's last voiced second and a half, for tuning: Hz per frame,
+    /// "·" for unvoiced, "_" for too quiet. Numbers only, never words.
+    private static func logContour(_ frames: [Intonation.Frame]) {
+        guard let loudest = frames.map(\.decibels).max() else { return }
+        let settings = Intonation.Settings()
+        let audible = frames.lastIndex { $0.decibels >= loudest + settings.quietDecibels } ?? frames.count - 1
+        let shown = frames.prefix(audible + 1).suffix(Int(1.5 / settings.hopSeconds))
+        let curve = shown.map { frame in
+            if frame.decibels < loudest + settings.quietDecibels { return "_" }
+            return frame.hz.map { String(Int($0.rounded())) } ?? "·"
+        }.joined(separator: " ")
+        Diagnostics.speech.debug("pitch curve: \(curve, privacy: .public)")
+    }
+    #endif
 
     private static func spokenVote(
         _ detectorLoad: Task<SpokenLanguageDetector?, Never>?, samples: [Float], languages: [LanguageID]
