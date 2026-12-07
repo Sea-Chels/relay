@@ -9,7 +9,8 @@ import SwiftUI
 @Observable
 final class AppModel {
     private(set) var seatLanguages: SeatLanguages
-    private(set) var settings: AppSettings
+    let settingsStore = SettingsStore()
+    var settings: AppSettings { settingsStore.value }
     /// Saved conversations, newest first; filled by `loadHistory()` when the history screen opens.
     private(set) var history: [Conversation] = []
     private(set) var conversation = Conversation(createdAt: .now)
@@ -34,7 +35,6 @@ final class AppModel {
 
     init() {
         seatLanguages = Preferences.load(SeatLanguages.self, .seatLanguages) ?? .initial
-        settings = Preferences.load(AppSettings.self, .settings) ?? AppSettings()
         listener.onUtterance = { [weak self] heard in self?.heard(heard) }
         link.onMessage = { [weak self] message in self?.received(message) }
         link.onPeerConnected = { [weak self] peer in self?.peerConnected(peer) }
@@ -346,22 +346,15 @@ final class AppModel {
 
     // MARK: Settings
 
-    func setLayout(_ layout: ConversationLayout) {
-        settings.layout = layout
-        saveSettings()
-    }
-
     func setName(_ name: String) {
         let cleaned = AppSettings.cleanName(name)
         guard cleaned != settings.name else { return }
-        settings.name = cleaned
-        saveSettings()
+        settingsStore.update { $0.name = cleaned }
         link.send(.hello(me))
     }
 
     func setReadAloud(_ on: Bool, for seat: Seat) {
-        if on { settings.readAloud.insert(seat) } else { settings.readAloud.remove(seat) }
-        saveSettings()
+        settingsStore.update { if on { $0.readAloud.insert(seat) } else { $0.readAloud.remove(seat) } }
         listener.cancelsEcho = !settings.readAloud.isEmpty
         if on, let missing = Speaker.missingVoiceNotice(for: seatLanguages[seat]) { notice = missing }
     }
@@ -370,20 +363,14 @@ final class AppModel {
     func setListenFor(_ text: String) {
         let words = WordList.clean(text)
         guard words != settings.listenFor else { return }
-        settings.listenFor = words
-        saveSettings()
+        settingsStore.update { $0.listenFor = words }
         listener.listenFor = words
         if !words.isEmpty { readiness.prepareWordList(for: seatLanguages.all) }
     }
 
     func setRetention(_ retention: Retention) {
-        settings.retention = retention
-        saveSettings()
+        settingsStore.update { $0.retention = retention }
         Task { await purgeExpired() }
-    }
-
-    private func saveSettings() {
-        Preferences.save(settings, .settings)
     }
 
     // MARK: History

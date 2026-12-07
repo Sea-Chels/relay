@@ -117,7 +117,7 @@ struct SetupView: View {
     private var layoutCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text("Layout").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
-            Picker("Layout", selection: Binding(get: { model.settings.layout }, set: { model.setLayout($0) })) {
+            Picker("Layout", selection: Binding(get: { model.settings.layout }, set: { model.settingsStore.setLayout($0) })) {
                 ForEach(ConversationLayout.allCases) { layout in
                     Text(layout.label).tag(layout)
                 }
