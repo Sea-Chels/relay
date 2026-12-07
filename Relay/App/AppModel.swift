@@ -225,8 +225,11 @@ final class AppModel {
         case .left, .declined:
             break
         case .conversation(let id, let createdAt, let history):
-            Task { await adopt(Conversation(id: id, createdAt: createdAt), history: history) }
-        case .utterance(let shared):
+            let now = Date.now
+            let history = history.map { $0.onLocalClock(receivedAt: now, allowedDelay: .infinity) }
+            Task { await adopt(Conversation(id: id, createdAt: min(createdAt, now)), history: history) }
+        case .utterance(let received):
+            let shared = received.onLocalClock(receivedAt: .now, allowedDelay: SharedUtterance.deliveryAllowance)
             guard !conversation.contains(shared.id), !heardRecords.contains(where: { $0.id == shared.id }) else { return }
             record(shared)
             conversation.append(utterance(from: shared))

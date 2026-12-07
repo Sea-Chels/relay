@@ -126,6 +126,23 @@ public enum PeerRouting {
 }
 
 extension SharedUtterance {
+    /// Live messages are sent within seconds of being said; one that seems later than this came from a
+    /// phone whose clock is behind.
+    public static let deliveryAllowance: TimeInterval = 10
+
+    /// The message on this phone's clock, received at `now`. Another phone's clock can be off: one ending
+    /// in the future, or more than `allowedDelay` ago, is taken as just said, keeping its length, so it
+    /// sorts where it was heard and can't hold off auto-delete. Pass `.infinity` for history, which is
+    /// only ever corrected out of the future.
+    public func onLocalClock(receivedAt now: Date, allowedDelay: TimeInterval) -> SharedUtterance {
+        let lateness = now.timeIntervalSince(end)
+        guard lateness < 0 || lateness > allowedDelay else { return self }
+        return SharedUtterance(
+            id: id, phone: phone, speakerName: speakerName, language: language, text: text,
+            start: start.addingTimeInterval(lateness), end: now, level: level
+        )
+    }
+
     /// The same message, attributed to `phone`.
     func from(_ phone: String) -> SharedUtterance {
         SharedUtterance(

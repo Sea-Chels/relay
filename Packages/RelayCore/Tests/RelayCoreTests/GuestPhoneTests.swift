@@ -182,3 +182,36 @@ import Testing
         }
     }
 }
+
+@Suite struct LocalClockTests {
+    private let now = Date(timeIntervalSince1970: 1_000_000)
+
+    private func message(endingAt end: Date) -> SharedUtterance {
+        SharedUtterance(
+            id: UUID(), phone: "p", speakerName: nil, language: .english, text: "hi",
+            start: end.addingTimeInterval(-3), end: end, level: -20
+        )
+    }
+
+    @Test func aMessageFromAFastClockIsMovedToNow() {
+        let fixed = message(endingAt: now.addingTimeInterval(3600)).onLocalClock(receivedAt: now, allowedDelay: 10)
+        #expect(fixed.end == now && fixed.start == now.addingTimeInterval(-3))
+    }
+
+    @Test func aMessageFromASlowClockIsMovedToNow() {
+        let fixed = message(endingAt: now.addingTimeInterval(-3600)).onLocalClock(receivedAt: now, allowedDelay: 10)
+        #expect(fixed.end == now && fixed.start == now.addingTimeInterval(-3))
+    }
+
+    @Test func aMessageWithinTheAllowanceKeepsItsTimes() {
+        let original = message(endingAt: now.addingTimeInterval(-4))
+        #expect(original.onLocalClock(receivedAt: now, allowedDelay: 10) == original)
+    }
+
+    @Test func historyIsOnlyCorrectedOutOfTheFuture() {
+        let old = message(endingAt: now.addingTimeInterval(-86_400))
+        #expect(old.onLocalClock(receivedAt: now, allowedDelay: .infinity) == old)
+        let ahead = message(endingAt: now.addingTimeInterval(60)).onLocalClock(receivedAt: now, allowedDelay: .infinity)
+        #expect(ahead.end == now)
+    }
+}
