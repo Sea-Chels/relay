@@ -79,7 +79,7 @@ OK. Each step's status is kept up to date here.
   without). Accuracy from a Mac speaker: ~37% word errors with echo cancellation vs ~34% without, inside
   the 28–43% run-to-run spread. AirPods get the voice over Bluetooth output while the phone's mic listens.
 
-### 2.2 "Show them" card. Status: built and tested; waiting for OK
+### 2.2 "Show them" card. Status: built and tested; in the phase 2 review
 - Tap a message to show its translation full screen in large type, readable at arm's length; tap again to
   dismiss.
 - Works with VoiceOver and Dynamic Type; the content behind it is hidden from VoiceOver while it's up.
@@ -90,10 +90,17 @@ OK. Each step's status is kept up to date here.
   bump, and a `PeerRouting` rule that only a message's own phone may correct it.
 - **Done when:** a correction made on one phone shows on the others; tests cover the routing rule.
 
-### 2.4 Hold to talk. Status: not started
+### 2.4 Hold to talk. Status: built and tested; in the phase 2 review
 - Press and hold the mic orb to talk; release to finish. A reliable fallback in noisy places. Tapping still
   toggles open-mic.
 - Uses the same pipeline, with the hold marking the start and end of speech instead of the voice detector.
+- **As built:** a pure `SpeechGate` (voice detector or held orb) and `MicPress` (tap or hold, 300 ms) in
+  RelayCore. A held message opens on the first audio after the press, with the usual 0.8 s pre-roll, so it
+  never has zero audio (a recognizer asked to finalize audio it never got waits indefinitely, which stalled
+  the first build). A hold that began with the mic off turns it off again; one during open mic leaves it on.
+  Read-aloud waits while the orb is held. Phone logs confirm one message across a 2.5 s pause and the
+  right mic state afterward; recognition accuracy from the Mac speaker couldn't be measured that day
+  (the old build heard nothing either), so it's in the hand checks.
 
 ## Phase 3: Accuracy
 

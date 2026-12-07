@@ -4,7 +4,7 @@ import RelayCore
 @preconcurrency import Speech
 import Synchronization
 
-/// Runs voice-activity detection on the audio thread and forwards only speech (plus a short pre-roll,
+/// Runs voice-activity detection (or follows the held mic orb; see `SpeechGate`) on the audio thread and forwards only speech (plus a short pre-roll,
 /// so the first syllable isn't clipped) to every recognizer, placed on its timeline by `RecognizerTimeline`.
 /// Silence never reaches the recognizers, so they sit idle between utterances.
 final class UtteranceRouter: Sendable {
@@ -28,7 +28,7 @@ final class UtteranceRouter: Sendable {
     }
 
     fileprivate struct State {
-        var detector = VoiceActivityDetector()
+        var gate = SpeechGate()
         var sinks: [Sink] = []
         var recorder: UtteranceRecorder
         var preroll = BufferQueue(limit: UtteranceRouter.prerollSeconds)
@@ -59,6 +59,18 @@ final class UtteranceRouter: Sendable {
         self.deafened.store(deafened, ordering: .relaxed)
     }
 
+    /// Holding starts a message with the next audio (or keeps the one being heard going); letting go ends it.
+    func setHeld(_ held: Bool) {
+        let event: Event? = state.withLock { state in
+            if held {
+                state.gate.hold()
+                return nil
+            }
+            return state.gate.release() == .ended ? state.cutOff(by: "letting go") : nil
+        }
+        if let event { emit.yield(event) }
+    }
+
     /// Called from the audio tap for every mic buffer.
     func ingest(_ buffer: AVAudioPCMBuffer) {
         guard buffer.format.sampleRate > 0 else { return }
@@ -73,7 +85,7 @@ final class UtteranceRouter: Sendable {
             state.clock += duration
             state.peakLevel = max(state.peakLevel, level)
             if state.clock >= state.nextMeterLog {
-                let (peak, floor, speaking) = (state.peakLevel, state.detector.noiseFloor, state.detector.isSpeaking)
+                let (peak, floor, speaking) = (state.peakLevel, state.gate.detector.noiseFloor, state.gate.isSpeaking)
                 Diagnostics.audio.debug("""
                     level peak \(peak, format: .fixed(precision: 1)) dB, \
                     floor \(floor, format: .fixed(precision: 1)) dB, speaking \(speaking)
@@ -81,31 +93,23 @@ final class UtteranceRouter: Sendable {
                 state.peakLevel = AudioMath.silenceDecibels
                 state.nextMeterLog = state.clock + 1
             }
-            switch state.detector.process(level: level, duration: duration) {
+            switch state.gate.process(level: level, duration: duration) {
             case .started:
-                // Audio between utterances is skipped, so resampler history from the last one doesn't apply.
-                state.sinks.forEach { $0.converter.reset() }
-                state.recorder.reset()
-                let preroll = state.preroll.drain()
-                state.utteranceStart = preroll.first?.time ?? time
-                state.speechOnset = time
-                preroll.forEach { state.deliver($0.buffer, at: $0.time) }
+                let event = state.begin(at: time)
                 state.deliver(buffer, at: time)
-                let start = state.utteranceStart
-                Diagnostics.audio.info("speech started at \(start, format: .fixed(precision: 2))s")
-                return .speechStarted
+                return event
             case .ended:
                 state.deliver(buffer, at: time)
                 let end = state.clock
                 Diagnostics.audio.info("speech ended at \(end, format: .fixed(precision: 2))s")
-                let speechSeconds = max(0, end - state.speechOnset - state.detector.settings.hangover)
+                let speechSeconds = max(0, end - state.speechOnset - state.gate.detector.settings.hangover)
                 return .speechEnded(
                     start: state.utteranceStart, onset: state.speechOnset, speechSeconds: speechSeconds,
                     finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
                     samples: state.recorder.samples
                 )
             case nil:
-                if state.detector.isSpeaking {
+                if state.gate.isSpeaking {
                     state.deliver(buffer, at: time)
                 } else {
                     state.preroll.append(buffer, at: time)
@@ -120,7 +124,7 @@ final class UtteranceRouter: Sendable {
     /// as if the speaker had paused, so stopping keeps what was said instead of dropping it.
     func finish() {
         let closing: Event? = state.withLock { state in
-            guard state.detector.isSpeaking else { return nil }
+            guard state.gate.cutOff() else { return nil }
             return state.cutOff(by: "stop")
         }
         if let closing { emit.yield(closing) }
@@ -133,10 +137,8 @@ final class UtteranceRouter: Sendable {
         let closing: Event? = state.withLock { state in
             state.clock += duration
             _ = state.preroll.drain()
-            guard state.detector.isSpeaking else { return nil }
-            let event = state.cutOff(by: "read-aloud")
-            _ = state.detector.cutOff()
-            return event
+            guard state.gate.cutOff() else { return nil }
+            return state.cutOff(by: "read-aloud")
         }
         if let closing { emit.yield(closing) }
     }
@@ -148,6 +150,20 @@ final class UtteranceRouter: Sendable {
 }
 
 private extension UtteranceRouter.State {
+    /// Opens an utterance at `time` with the pre-roll before it.
+    mutating func begin(at time: TimeInterval) -> UtteranceRouter.Event {
+        // Audio between utterances is skipped, so resampler history from the last one doesn't apply.
+        sinks.forEach { $0.converter.reset() }
+        recorder.reset()
+        let drained = preroll.drain()
+        utteranceStart = drained.first?.time ?? time
+        speechOnset = time
+        drained.forEach { deliver($0.buffer, at: $0.time) }
+        let start = utteranceStart
+        Diagnostics.audio.info("speech started at \(start, format: .fixed(precision: 2))s")
+        return .speechStarted
+    }
+
     func cutOff(by cause: String) -> UtteranceRouter.Event {
         let end = clock
         Diagnostics.audio.info("speech cut off at \(end, format: .fixed(precision: 2))s by \(cause, privacy: .public)")

@@ -37,6 +37,11 @@ final class ListeningController {
         }
     }
 
+    /// True while the mic orb is held: everything heard is one message, ended by letting go (see `SpeechGate`).
+    @ObservationIgnored private(set) var isHeld = false
+    /// Whether the current hold turned the mic on, so letting go turns it off again.
+    @ObservationIgnored private var holdOpenedMic = false
+
     /// Where Relay's voice plays while listening with echo cancellation; nil otherwise.
     var voice: VoiceOutput? { microphone.voice }
     @ObservationIgnored var onError: ((String) -> Void)?
@@ -105,6 +110,30 @@ final class ListeningController {
         }
     }
 
+    /// Talks until `release`, turning the mic on just for this when it was off. Audio from before the
+    /// mic finishes starting is lost, as with a tap.
+    func hold(languages: [LanguageID]) {
+        guard !isHeld else { return }
+        isHeld = true
+        router?.setHeld(true)
+        if state == .off {
+            holdOpenedMic = true
+            start(languages: languages)
+        }
+    }
+
+    /// Ends the held message. A mic the hold turned on goes off, which closes the message as stopping does.
+    func release() {
+        guard isHeld else { return }
+        isHeld = false
+        if holdOpenedMic {
+            holdOpenedMic = false
+            stop()
+        } else {
+            router?.setHeld(false)
+        }
+    }
+
     /// Stops and drops everything heard so far, even sentences still being read: for erasing, when
     /// nothing said before may reach the transcript afterward.
     func discard() {
@@ -150,6 +179,7 @@ final class ListeningController {
         streams = opened
         self.router = router
         router.setDeafened(isDeafened)
+        router.setHeld(isHeld)
         let run = run
         // When this run's mic starts, so the router's seconds-since-start become wall-clock times other
         // phones share. Kept per run: an old run's sentences still finish after a new one has started.

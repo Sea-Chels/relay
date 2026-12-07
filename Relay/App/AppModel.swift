@@ -127,6 +127,16 @@ final class AppModel {
         }
     }
 
+    /// The orb pressed and held (`true`) or let go: talk until letting go, whether or not the mic was on.
+    func holdToTalk(_ held: Bool) {
+        startRequest.cancel()
+        guard held else { return listener.release() }
+        guard canListen || listener.state != .off else { return }
+        notice = nil
+        narrator.stop()
+        listener.hold(languages: activeLanguages)
+    }
+
     /// From outside the app: listen as soon as Relay is on screen and unlocked (see `StartRequest`).
     func requestListening() {
         startRequest.request()
@@ -332,7 +342,8 @@ final class AppModel {
                 save()
                 narrator.translated(
                     job, result, in: conversation, seats: seatLanguages, readAloud: settings.readAloud,
-                    listening: listener.state != .off
+                    // Not over someone holding the orb to talk.
+                    listening: listener.state != .off && !listener.isHeld
                 )
             },
             stale: { [weak self] in self?.scheduleTranslations() }

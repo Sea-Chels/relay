@@ -86,9 +86,10 @@ struct ConversationView: View {
         ZStack(alignment: .top) {
             sideButtons
                 .frame(height: Theme.Size.micGlow)
-            MicOrb(state: model.listener.state, enabled: model.canListen, languages: model.activeLanguages) {
-                model.toggleListening()
-            }
+            MicOrb(
+                state: model.listener.state, enabled: model.canListen, languages: model.activeLanguages,
+                toggle: model.toggleListening, hold: model.holdToTalk
+            )
         }
         .sheet(isPresented: $showingHistory) {
             HistoryView { showingHistory = false }
@@ -134,88 +135,6 @@ struct ConversationView: View {
                 label: model.link.role == .alone ? "Share with other phones" : "Shared conversation"
             ) { showingShare = true }
             RoundIconButton(symbol: "gearshape", label: "Settings", action: onOpenSettings)
-        }
-    }
-}
-
-/// The open-mic toggle. One tap listens for every seated language at once; the caption says which.
-/// Breathes while listening, pulses faster while someone is speaking.
-private struct MicOrb: View {
-    let state: ListeningController.State
-    let enabled: Bool
-    let languages: [LanguageID]
-    let action: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var animating = false
-
-    private var isOn: Bool { state != .off }
-    private var gradient: LinearGradient {
-        LinearGradient(
-            colors: [Theme.Palette.indigo, Theme.Palette.coral], startPoint: .bottomLeading, endPoint: .topTrailing
-        )
-    }
-
-    private var unique: [LanguageID] {
-        languages.removingDuplicates()
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            orb
-            Text(unique.map(\.info.nativeName).joined(separator: " + "))
-                .font(Theme.Typography.caption)
-                .foregroundStyle(isOn ? Theme.Palette.ink : Theme.Palette.muted)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private var orb: some View {
-        Button(action: action) {
-            ZStack {
-                if isOn {
-                    Circle()
-                        .fill(gradient)
-                        .opacity(Theme.Opacity.glow)
-                        .frame(width: Theme.Size.micGlow, height: Theme.Size.micGlow)
-                        .scaleEffect(animating && !reduceMotion ? Theme.Motion.glowScale : 1)
-                        .blur(radius: Theme.Spacing.m)
-                }
-                Circle()
-                    .fill(isOn ? AnyShapeStyle(gradient) : AnyShapeStyle(Theme.Palette.card))
-                    .frame(width: Theme.Size.micOrb, height: Theme.Size.micOrb)
-                    .shadow(color: Theme.Palette.ink.opacity(Theme.Opacity.hairline), radius: Theme.Spacing.s, y: 2)
-                Image(systemName: icon)
-                    .font(Theme.Icon.control)
-                    .foregroundStyle(isOn ? .white : Theme.Palette.ink)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .frame(width: Theme.Size.micGlow, height: Theme.Size.micGlow)
-        }
-        .buttonStyle(.plain)
-        .opacity(enabled || isOn ? 1 : Theme.Opacity.disabled)
-        .disabled(!enabled && !isOn)
-        .onChange(of: state, initial: true) { _, newState in
-            animating = false
-            guard newState != .off, !reduceMotion else { return }
-            withAnimation(newState == .hearing ? Theme.Motion.speaking : Theme.Motion.breathe) {
-                animating = true
-            }
-        }
-        .accessibilityLabel(isOn ? "Stop listening" : "Start listening")
-        .accessibilityValue(
-            "\(state == .hearing ? "Hearing speech" : isOn ? "Listening" : "Off"), "
-                + "for \(unique.map(\.info.englishName).formatted(.list(type: .and)))"
-        )
-        .accessibilityHint(enabled || isOn ? "" : "Finish offline setup first")
-    }
-
-    private var icon: String {
-        switch state {
-        case .off: "mic.fill"
-        case .starting: "ellipsis"
-        case .listening: "waveform"
-        case .hearing: "waveform.badge.mic"
         }
     }
 }

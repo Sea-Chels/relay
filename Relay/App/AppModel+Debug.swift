@@ -26,7 +26,8 @@ extension AppModel {
     /// was read. `-debugNoDeafen` lets the mic hear Relay's voice, to show what the deafening prevents.
     /// `-debugEcho` turns echo cancellation on without read-aloud. `-debugAccuracy SECONDS -debugExpect
     /// TEXT` waits while something plays TEXT aloud nearby, then logs the word error rate of what was
-    /// heard (the rate only; never the words).
+    /// heard (the rate only; never the words). `-debugHold SECONDS -debugExpect TEXT` instead holds the
+    /// mic orb that long with the mic off, lets go, and logs the same plus whether the mic went off again.
     ///
     /// Screens: `-debugFinishWelcome` marks the first-launch welcome done. Elsewhere, `-debugShowShare`
     /// opens sharing, `-debugShowCard` the newest message as a "Show them" card, `-debugShowEdit` for editing, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
@@ -152,6 +153,19 @@ extension AppModel {
             let echo = listener.cancelsEcho ? "on" : "off"
             for seat in Seat.allCases { setReadAloud(readAloudBefore.contains(seat), for: seat) }
             Diagnostics.speech.info("debug accuracy, echo cancellation \(echo, privacy: .public): \(self.conversation.utterances.count - count) messages, word error rate \(Int((rate * 100).rounded()))%")
+        }
+        if let seconds = value(after: "-debugHold").flatMap(Double.init), let expected = value(after: "-debugExpect") {
+            let count = conversation.utterances.count
+            holdToTalk(true)
+            try? await Task.sleep(for: .seconds(seconds))
+            holdToTalk(false)
+            try? await Task.sleep(for: .seconds(5))
+            let heard = conversation.utterances.dropFirst(count).map(\.sourceText).joined(separator: " ")
+            let rate = Self.wordErrorRate(heard: heard, expected: expected)
+            Diagnostics.speech.info("""
+                debug hold: \(self.conversation.utterances.count - count) messages, word error rate \
+                \(Int((rate * 100).rounded()))%, mic after letting go \(String(describing: self.listener.state), privacy: .public)
+                """)
         }
         if arguments.contains("-debugInterrupt") {
             NotificationCenter.default.post(
