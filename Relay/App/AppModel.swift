@@ -20,9 +20,8 @@ final class AppModel {
     let link = PeerLink()
     let lock = AppLock()
 
-    @ObservationIgnored private let translator = AppleTranslator()
+    @ObservationIgnored private let translations = TranslationRunner()
     @ObservationIgnored private var store: ConversationStore?
-    @ObservationIgnored private var translationsInFlight: Set<TranslationKey> = []
     @ObservationIgnored private let saves = SaveQueue()
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var startRequest = StartRequest()
@@ -31,10 +30,6 @@ final class AppModel {
     /// Timing and loudness of recent messages from every phone, for `CrossTalk`. In memory only.
     @ObservationIgnored private var heardRecords: [CrossTalk.Heard] = []
 
-    /// After this, a translation still running shows as failed; it replaces the failure if it lands later.
-    private static let translationPatience: Duration = .seconds(10)
-    /// The translation service was back within about five seconds of an install in testing.
-    private static let translationRetryPause: Duration = .seconds(3)
     /// Cross-talk copies arrive within seconds of each other; older records only slow the comparison.
     private static let heardRecordLimit = 100
 
@@ -110,7 +105,7 @@ final class AppModel {
 
     /// New models or permissions landed: drop cached sessions, retry failures, and listen with the new set.
     private func readinessChanged() {
-        translator.reset()
+        translations.reset()
         failedTranslations.removeAll()
         scheduleTranslations()
         relisten()
@@ -315,40 +310,17 @@ final class AppModel {
     private func scheduleTranslations() {
         let targets = Set(activeLanguages)
         let jobs = conversation.missingTranslations(into: targets)
-            .filter { !translationsInFlight.contains($0.key) && !failedTranslations.contains($0.key) }
+            .filter { !translations.isRunning($0.key) && !failedTranslations.contains($0.key) }
         for job in jobs {
-            translationsInFlight.insert(job.key)
-            let pair = "\(job.source.rawValue)→\(job.target.rawValue)"
-            let began = ContinuousClock.now
-            let watchdog = Task {
-                try await Task.sleep(for: Self.translationPatience)
-                Diagnostics.translation.error("\(pair, privacy: .public) still running after 10 s; shown as failed")
-                failedTranslations.insert(job.key)
-            }
-            Task {
-                defer {
-                    watchdog.cancel()
-                    translationsInFlight.remove(job.key)
-                }
-                do {
-                    // A failure is usually iOS's translation service restarting (after an install, say): its
-                    // sessions die with it, so retry once on fresh ones.
-                    let result = try await Retry.once(after: Self.translationRetryPause, prepare: {
-                        Diagnostics.translation.info("\(pair, privacy: .public) failed once; retrying")
-                        translator.reset()
-                    }) {
-                        try await translator.translate(job)
-                    }
-                    Diagnostics.translation.info("\(pair, privacy: .public) done in \(Diagnostics.milliseconds(since: began)) ms")
+            translations.run(job, onSlow: { [weak self] in self?.failedTranslations.insert(job.key) }) { [weak self] outcome in
+                guard let self else { return }
+                switch outcome {
+                case .success(let result):
                     failedTranslations.remove(job.key)
                     guard conversation.record(result, for: job.key) else { return }
                     save()
                     announceIfNeeded(job, result)
-                } catch {
-                    Diagnostics.translation.error("""
-                        \(pair, privacy: .public) failed after \(Diagnostics.milliseconds(since: began)) ms: \
-                        \(String(describing: error), privacy: .public)
-                        """)
+                case .failure:
                     failedTranslations.insert(job.key)
                 }
             }
