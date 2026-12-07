@@ -19,7 +19,7 @@ struct RelayApp: App {
                     #if DEBUG
                     // Simulator screenshots: setup can never finish there, so its sheet would hide the conversation.
                     if ProcessInfo.processInfo.arguments.contains("-skipSetupSheet") { showingSetup = false }
-                    await model.runDebugSharing(arguments: ProcessInfo.processInfo.arguments)
+                    await model.runDebugHooks(arguments: ProcessInfo.processInfo.arguments)
                     #endif
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -35,7 +35,9 @@ struct RelayApp: App {
     @ViewBuilder
     private var root: some View {
         Group {
-            if model.readiness.report.requirements.isEmpty {
+            if model.lock.isLocked {
+                LockView()
+            } else if model.readiness.report.requirements.isEmpty {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.Palette.canvas.ignoresSafeArea())

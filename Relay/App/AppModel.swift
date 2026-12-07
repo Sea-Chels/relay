@@ -18,6 +18,7 @@ final class AppModel {
     let readiness = ReadinessModel()
     let listener = ListeningController()
     let link = PeerLink()
+    let lock = AppLock()
 
     @ObservationIgnored private let translator = AppleTranslator()
     @ObservationIgnored private var store: ConversationStore?
@@ -58,6 +59,7 @@ final class AppModel {
         }
         listener.onError = { [weak self] message in self?.notice = message }
         readiness.onBecameReady = { [weak self] in self?.readinessChanged() }
+        lock.onErase = { [weak self] in await self?.eraseEverything() }
     }
 
     func launch() async {
@@ -123,6 +125,7 @@ final class AppModel {
     }
 
     func becameActive() {
+        lock.reloadIfNeeded()
         // Apple's translator refuses work while the app is off screen, which happens when a linked phone
         // receives messages while locked; translate them now that someone can read them.
         failedTranslations.removeAll()
@@ -135,6 +138,7 @@ final class AppModel {
 
     func enteredBackground() {
         listener.stop()
+        lock.lock()
     }
 
     /// Linked to other phones, each phone listens only for its owner, in their language, and translates
@@ -418,9 +422,19 @@ final class AppModel {
             try ConversationStore.eraseAll()
             store = try ConversationStore.open()
             replaceConversation()
+            history = []
         } catch {
             notice = "Couldn't erase conversations: \(error.localizedDescription)"
         }
+    }
+
+    /// The kill switch: also leaves any shared conversation and stops listening, so nothing from before
+    /// the erase can arrive afterward. Shows no notice, so the app looks the same as always.
+    private func eraseEverything() async {
+        listener.stop()
+        link.leave()
+        await eraseAllConversations()
+        notice = nil
     }
 
     /// Puts `next` on screen with fresh per-conversation state.
@@ -431,7 +445,7 @@ final class AppModel {
     }
 
     /// Waits until the newest snapshot is on disk.
-    private func flushSaves() async {
+    func flushSaves() async {
         await saveLoop?.value
     }
 

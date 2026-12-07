@@ -30,6 +30,7 @@ enum Theme {
         static let hearingDot: CGFloat = 6
         static let joinCode: CGFloat = 200
         static let scanner: CGFloat = 260
+        static let pinField: CGFloat = 220
     }
 
     enum Motion {

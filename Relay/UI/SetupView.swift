@@ -34,6 +34,7 @@ struct SetupView: View {
                     nameCard
                     layoutCard
                     historyCard
+                    AppLockCard()
                     Button("Erase all saved conversations", role: .destructive) { confirmingErase = true }
                         .font(Theme.Typography.status)
                         .frame(minHeight: Theme.Size.minTouchTarget)

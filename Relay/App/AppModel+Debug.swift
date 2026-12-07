@@ -3,12 +3,20 @@ import Foundation
 import RelayCore
 
 extension AppModel {
-    /// Tests sharing between a phone and the simulator with no taps: `-debugHost` starts sharing and logs
-    /// the code; `-debugAutoAllow` lets every joiner in; `-debugJoin CODE` joins it; `-debugSay TEXT` then
-    /// sends TEXT as this phone's message, because the simulator can't recognize speech.
-    func runDebugSharing(arguments: [String]) async {
+    /// Launch switches for testing with no taps, on a phone or the simulator.
+    ///
+    /// Sharing: `-debugHost` starts sharing and logs the code; `-debugAutoAllow` lets every joiner in;
+    /// `-debugJoin CODE` joins it. `-debugSay TEXT` adds TEXT as this phone's message (once linked, when
+    /// joining), because the simulator can't recognize speech.
+    ///
+    /// App lock: `-debugSetPin CODE` and `-debugSetEraseCode CODE` set them and lock the app;
+    /// `-debugGuess CODE` (repeatable) enters a code on the lock screen and logs the answer.
+    func runDebugHooks(arguments: [String]) async {
         func value(after flag: String) -> String? {
             arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        }
+        func values(after flag: String) -> [String] {
+            arguments.indices.filter { arguments[$0] == flag && arguments.indices.contains($0 + 1) }.map { arguments[$0 + 1] }
         }
         if arguments.contains("-debugAutoAllow") {
             link.onJoinRequest = { [weak self] person in self?.link.allow(person.phone) }
@@ -21,18 +29,33 @@ extension AppModel {
         }
         if let code = value(after: "-debugJoin") {
             joinSharedConversation(code: code)
-        }
-        if let text = value(after: "-debugSay") {
             for _ in 0..<60 where !link.isLinked {
                 try? await Task.sleep(for: .milliseconds(500))
             }
             guard link.isLinked else { return }
             try? await Task.sleep(for: .seconds(1))
+        }
+        if let text = value(after: "-debugSay") {
             let end = Date.now
             heard(ListeningController.Heard(
                 hypothesis: Hypothesis(language: seatLanguages.near, text: text, confidence: nil),
                 start: end.addingTimeInterval(-2), end: end, level: -25
             ))
+            await flushSaves()
+        }
+        if let pin = value(after: "-debugSetPin") {
+            await lock.setPin(pin)
+        }
+        if let code = value(after: "-debugSetEraseCode") {
+            let accepted = await lock.setEraseCode(code)
+            Diagnostics.storage.info("debug erase code accepted: \(accepted)")
+        }
+        if arguments.contains("-debugSetPin") || arguments.contains("-debugSetEraseCode") {
+            lock.lock()
+        }
+        for guess in values(after: "-debugGuess") {
+            let answer = await lock.unlock(with: guess)
+            Diagnostics.storage.info("debug guess answered \(String(describing: answer), privacy: .public)")
         }
     }
 }
