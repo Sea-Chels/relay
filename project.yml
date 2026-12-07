@@ -17,6 +17,9 @@ settings:
 packages:
   RelayCore:
     path: Packages/RelayCore
+  WhisperKit:
+    url: https://github.com/argmaxinc/WhisperKit
+    exactVersion: 1.1.1
 
 targets:
   Relay:
@@ -26,6 +29,8 @@ targets:
       - path: Relay
     dependencies:
       - package: RelayCore
+      - package: WhisperKit
+        product: WhisperKit
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig

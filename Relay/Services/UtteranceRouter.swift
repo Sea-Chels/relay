@@ -20,12 +20,16 @@ final class UtteranceRouter: Sendable {
         case speechStarted
         /// `speechSeconds` is talking time only: from detected onset to where the closing quiet began.
         /// `finalizeThrough` holds, per sink in order, the latest time that recognizer has audio for.
-        case speechEnded(start: TimeInterval, speechSeconds: TimeInterval, finalizeThrough: [TimeInterval])
+        /// `samples` is the utterance as 16 kHz mono audio, empty when nothing is recording it.
+        case speechEnded(
+            start: TimeInterval, speechSeconds: TimeInterval, finalizeThrough: [TimeInterval], samples: [Float]
+        )
     }
 
     fileprivate struct State {
         var detector = VoiceActivityDetector()
         var sinks: [Sink] = []
+        var recorder: UtteranceRecorder?
         var preroll = BufferQueue(limit: UtteranceRouter.prerollSeconds)
         /// Seconds of mic audio seen so far; the timestamp of the next buffer.
         var clock: TimeInterval = 0
@@ -42,9 +46,9 @@ final class UtteranceRouter: Sendable {
     private let emit: AsyncStream<Event>.Continuation
     private let state: Mutex<State>
 
-    init(sinks: [Sink]) {
+    init(sinks: [Sink], recorder: UtteranceRecorder?) {
         (events, emit) = AsyncStream<Event>.makeStream()
-        state = Mutex(State(sinks: sinks))
+        state = Mutex(State(sinks: sinks, recorder: recorder))
     }
 
     /// Called from the audio tap for every mic buffer.
@@ -69,6 +73,7 @@ final class UtteranceRouter: Sendable {
             case .started:
                 // Audio between utterances is skipped, so resampler history from the last one doesn't apply.
                 state.sinks.forEach { $0.converter.reset() }
+                state.recorder?.reset()
                 let preroll = state.preroll.drain()
                 state.utteranceStart = preroll.first?.time ?? time
                 state.speechOnset = time
@@ -84,7 +89,8 @@ final class UtteranceRouter: Sendable {
                 let speechSeconds = max(0, end - state.speechOnset - state.detector.settings.hangover)
                 return .speechEnded(
                     start: state.utteranceStart, speechSeconds: speechSeconds,
-                    finalizeThrough: state.sinks.map(\.timeline.finalizableThrough)
+                    finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
+                    samples: state.recorder?.samples ?? []
                 )
             case nil:
                 if state.detector.isSpeaking {
@@ -110,6 +116,7 @@ final class UtteranceRouter: Sendable {
 
 private extension UtteranceRouter.State {
     mutating func deliver(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
+        recorder?.append(buffer)
         for index in sinks.indices {
             guard let converted = sinks[index].converter.convert(buffer), converted.format.sampleRate > 0 else {
                 Diagnostics.audio.error("buffer conversion failed (\(buffer.frameLength) frames)")
@@ -120,6 +127,35 @@ private extension UtteranceRouter.State {
                 .map { CMTime(seconds: $0, preferredTimescale: LanguageStream.timescale) }
             sinks[index].input.yield(AnalyzerInput(buffer: converted, bufferStartTime: start))
         }
+    }
+}
+
+/// Keeps one utterance's audio, resampled for Whisper, up to `limit` samples.
+struct UtteranceRecorder: Sendable {
+    let converter: BufferConverter
+    let limit: Int
+    private(set) var samples: [Float] = []
+
+    init(from source: AVAudioFormat, sampleRate: Double, limit: Int) throws {
+        let target = try must(
+            AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
+            "\(sampleRate) Hz mono format"
+        )
+        converter = try BufferConverter(from: source, to: target)
+        self.limit = limit
+    }
+
+    mutating func reset() {
+        converter.reset()
+        samples.removeAll(keepingCapacity: true)
+    }
+
+    mutating func append(_ buffer: AVAudioPCMBuffer) {
+        guard samples.count < limit, let converted = converter.convert(buffer),
+              let channel = converted.floatChannelData?[0]
+        else { return }
+        let count = min(Int(converted.frameLength), limit - samples.count)
+        samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: count))
     }
 }
 

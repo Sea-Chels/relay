@@ -146,6 +146,7 @@ private struct RequirementRow: View {
         case .microphone: "mic"
         case .speech: "waveform"
         case .translation: "character.bubble"
+        case .spokenLanguageModel: "ear"
         }
     }
 
@@ -154,6 +155,7 @@ private struct RequirementRow: View {
         case .microphone: "Microphone"
         case .speech(let language): "\(language.info.englishName) speech"
         case .translation(let source, let target): "\(source.info.englishName) → \(target.info.englishName)"
+        case .spokenLanguageModel: "Language detection"
         }
     }
 
@@ -162,6 +164,7 @@ private struct RequirementRow: View {
         case .microphone: "On only while listening is on"
         case .speech: "On-device recognition model"
         case .translation: "On-device translation pack"
+        case .spokenLanguageModel: "Optional · tells languages apart by sound · about 80 MB"
         }
     }
 }

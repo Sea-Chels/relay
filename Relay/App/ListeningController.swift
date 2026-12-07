@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import RelayCore
 
-/// Open-mic listening. One long-lived recognizer per seated language hears every utterance,
-/// and `LanguageResolver` decides which language was actually spoken.
+/// Open-mic listening. One long-lived recognizer per seated language hears every utterance, Whisper
+/// (when downloaded) votes on the language from the sound, and `LanguageResolver` decides.
 @MainActor
 @Observable
 final class ListeningController {
@@ -17,6 +17,8 @@ final class ListeningController {
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()
+    /// Loaded once the model is installed and kept for the app's lifetime; nil value means loading failed.
+    @ObservationIgnored private var detectorLoad: Task<SpokenLanguageDetector?, Never>?
     @ObservationIgnored private var streams: [LanguageStream] = []
     @ObservationIgnored private var router: UtteranceRouter?
     @ObservationIgnored private var events: Task<Void, Never>?
@@ -34,6 +36,7 @@ final class ListeningController {
         run += 1
         let run = run
         let unique = languages.reduce(into: [LanguageID]()) { if !$0.contains($1) { $0.append($1) } }
+        loadDetectorIfInstalled()
         let previous = lifecycle
         lifecycle = Task {
             await previous?.value
@@ -75,12 +78,29 @@ final class ListeningController {
         start(languages: languages)
     }
 
+    private func loadDetectorIfInstalled() {
+        guard detectorLoad == nil, SpokenLanguageDetector.isInstalled() else { return }
+        detectorLoad = Task {
+            do {
+                return try await SpokenLanguageDetector.load()
+            } catch {
+                Diagnostics.speech.error("spoken-language model failed to load: \(error.localizedDescription)")
+                return nil
+            }
+        }
+    }
+
     private func begin(with opened: [LanguageStream]) throws {
         let format = try microphone.prepare()
         let sinks = try opened.map {
             UtteranceRouter.Sink(converter: try BufferConverter(from: format, to: $0.audioFormat), input: $0.input)
         }
-        let router = UtteranceRouter(sinks: sinks)
+        let recorder = try detectorLoad.map { _ in
+            try UtteranceRecorder(
+                from: format, sampleRate: SpokenLanguageDetector.sampleRate, limit: SpokenLanguageDetector.maximumSamples
+            )
+        }
+        let router = UtteranceRouter(sinks: sinks, recorder: recorder)
         streams = opened
         self.router = router
         events = Task { [weak self] in
@@ -108,19 +128,24 @@ final class ListeningController {
         switch event {
         case .speechStarted:
             state = .hearing
-        case .speechEnded(let start, let speechSeconds, let finalizeThrough):
+        case .speechEnded(let start, let speechSeconds, let finalizeThrough, let samples):
             state = .listening
-            resolve(from: start, through: finalizeThrough, speechSeconds: speechSeconds)
+            resolve(from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples)
         }
     }
 
     /// `ends` lines up with `streams`: each recognizer is finalized through the audio it actually received.
-    private func resolve(from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval) {
+    private func resolve(
+        from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float]
+    ) {
         let work = Array(zip(streams, ends))
+        let languages = streams.map(\.language)
+        let detectorLoad = self.detectorLoad
         let began = ContinuousClock.now
         let previous = resolving
         let run = run
         resolving = Task {
+            async let vote = Self.spokenVote(detectorLoad, samples: samples, languages: languages)
             let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in
                 for (stream, end) in work {
                     group.addTask { try? await stream.reading(from: start, through: end) }
@@ -140,15 +165,58 @@ final class ListeningController {
                     speech \(speechSeconds, format: .fixed(precision: 2))s
                     """)
             }
-            let winner = LanguageResolver.resolve(hypotheses, speechSeconds: speechSeconds)
-            let elapsed = (ContinuousClock.now - began).components
-            let milliseconds = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
+            let spoken = await vote
+            if let spoken {
+                let summary = spoken.sorted { $0.value > $1.value }
+                    .map { "\($0.key.rawValue) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")
+                Diagnostics.speech.info("spoken vote: \(summary)")
+            }
+            let winner: Hypothesis? = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
+            case .heard(let hypothesis): hypothesis
+            case .wordless(let language):
+                await Self.recoverFiller(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
+            case .nothing: nil
+            }
             Diagnostics.speech.info("""
                 resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
-                \(milliseconds) ms after speech ended
+                \(Self.milliseconds(since: began)) ms after speech ended
                 """)
             guard run == self.run, let winner else { return }
             onUtterance?(winner)
         }
+    }
+
+    private static func spokenVote(
+        _ detectorLoad: Task<SpokenLanguageDetector?, Never>?, samples: [Float], languages: [LanguageID]
+    ) async -> [LanguageID: Double]? {
+        guard !samples.isEmpty, let detector = await detectorLoad?.value else { return nil }
+        do {
+            return try await detector.probabilities(of: samples, among: languages)
+        } catch {
+            Diagnostics.speech.error("spoken vote failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The sound was clearly `language` but its recognizer wrote nothing: ask Whisper for the words.
+    private static func recoverFiller(
+        _ detectorLoad: Task<SpokenLanguageDetector?, Never>?, samples: [Float], language: LanguageID,
+        speechSeconds: TimeInterval
+    ) async -> Hypothesis? {
+        guard let detector = await detectorLoad?.value,
+              let reading = try? await detector.transcribe(samples, as: language)
+        else { return nil }
+        let text = FillerRecovery.accept(reading, speechSeconds: speechSeconds)
+        Diagnostics.speech.info("""
+            filler in \(language.rawValue): \(text == nil ? "rejected" : "recovered \(text?.count ?? 0) chars"), \
+            no-speech \(reading.noSpeechProbability, format: .fixed(precision: 2)), \
+            log-prob \(reading.averageLogProbability, format: .fixed(precision: 2))
+            """)
+        return text.map { Hypothesis(language: language, text: $0, confidence: nil) }
+    }
+
+    private static func milliseconds(since start: ContinuousClock.Instant) -> Int64 {
+        let elapsed = (ContinuousClock.now - start).components
+        return elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
     }
 }

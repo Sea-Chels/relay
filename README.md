@@ -46,13 +46,14 @@ Speech recognition does not run in the Simulator. Test on a real device.
 | What | How |
 |---|---|
 | Speech → text | On-device `SpeechAnalyzer`. Audio is never recorded to disk or sent anywhere. |
+| Language detection | Optional on-device Whisper model ([WhisperKit](https://github.com/argmaxinc/WhisperKit), MIT) that tells the seated languages apart by sound and recovers short words like "oh" that the speech models drop. Each utterance's audio stays in memory only. |
 | Translation | On-device Apple Translation packs. |
 | Microphone | Open only while the mic orb is on (orange dot = listening). Off whenever the app leaves the screen. |
 | Saved conversations | Each file is sealed with **AES-256-GCM** (CryptoKit). The key lives in the Keychain as `WhenUnlockedThisDeviceOnly`: it never syncs to iCloud, never goes into backups, and can't be read while the phone is locked. |
 | Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
 | App switcher | The screen is covered whenever the app isn't frontmost. |
 | Erase | Offline setup → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
-| Network | The app makes no network calls of its own. Model downloads go through Apple's system frameworks. No analytics and no third-party SDKs. |
+| Network | Apple's speech and translation models download through system frameworks. The one network call of the app's own is the optional language-detection download (about 80 MB from Hugging Face `argmaxinc/whisperkit-coreml`), which sends no user data. One third-party package, WhisperKit, which has no analytics or telemetry. |
 
 When guest phones arrive (Phase 4), the peer link will use MultipeerConnectivity with `encryptionPreference = .required`.
 
