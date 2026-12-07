@@ -3,9 +3,10 @@
 The working plan for making Relay fast to reach, easy to use mid-conversation, and more accurate, without
 giving up what sets it apart: fully offline, no account, no server, encrypted history.
 
-**How we work through it:** one step at a time, in order. Each step ends with a code review, tests, a
-run on the phone, and a short report listing what to check by hand. The next step starts only after an OK.
-Each step's status is kept up to date here.
+**How we work through it:** in order. Phases 1 and 2 stopped after each step; from phase 3 on, all of a
+phase's steps are done together, with one stop at the end of the phase. Each stop has a code review, tests,
+a run on the phone, and a short report listing what to check by hand. The next phase starts only after an
+OK. Each step's status is kept up to date here.
 
 ## Rules every step keeps
 
@@ -142,3 +143,11 @@ Each step's status is kept up to date here.
 ### 5.2 Each person's color follows them. Status: not started
 - In a shared conversation, each person's chosen accent color travels with their introduction (`Participant`,
   version bump), so speakers are recognizable at a glance on every phone.
+
+## After the cycle
+
+### Cohere Transcribe 2 Nano on the iPhone. Status: planned
+- The Mac benchmark found it clearly more accurate than Apple's recognizer
+  (`docs/benchmarks/speech-apple-vs-cohere-transcribe.md`).
+- The phone prototype and its benchmarks are stepped out in `docs/cohere-prototype.md`: speed, accuracy
+  on real conversation, and battery. Switch only if it holds up on the phone and its gaps are closed.
