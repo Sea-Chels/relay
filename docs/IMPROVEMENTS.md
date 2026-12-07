@@ -35,12 +35,12 @@ Each step's status is kept up to date here.
   - With a PIN set, it waits for the PIN before listening.
 - **Manual check:** say "Start Relay" to Siri, and map it to the Action button.
 
-### 1.2 Control Center and Lock Screen button. Status: built and tested; waiting for OK
+### 1.2 Control Center and Lock Screen button. Status: done
 - A widget extension with a `ControlWidget` that runs the 1.1 intent: one press from Control Center, the
   Lock Screen, or the Action button.
 - **Done when:** the control can be added in Control Center and opens Relay listening.
 
-### 1.3 Join by scanning with the Camera app. Status: not started
+### 1.3 Join by scanning with the Camera app. Status: in progress
 - The join QR holds a link Relay registers, `relay://join/CODE`, instead of a bare code. The iPhone Camera
   app offers "Open in Relay", which goes straight into joining. Relay's own scanner reads both the new and
   the old form.
