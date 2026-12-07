@@ -54,7 +54,7 @@ final class AppModel {
         saves.onError = { [weak self] message in self?.notice = message }
         narrator.speaker.onSpeakingChanged = { [weak self] speaking in self?.listener.isDeafened = speaking }
         narrator.speaker.output = { [weak self] in self?.listener.voice }
-        listener.cancelsEcho = !settings.readAloud.isEmpty
+        listener.mic = micSetup
         listener.listenFor = settings.listenFor
         translations.koreanLevel = settings.koreanLevel
     }
@@ -167,14 +167,9 @@ final class AppModel {
         lock.lock()
     }
 
-    /// Linked to other phones, each phone listens only for its owner, in their language, and translates
-    /// only into it; alone, it does both seats.
-    var activeLanguages: [LanguageID] {
-        let languages = link.isLinked ? [seatLanguages.near] : seatLanguages.all
-        return languages.removingDuplicates()
-    }
-
+    /// Restarts listening for a change of languages or linking.
     private func relisten() {
+        listener.mic = micSetup
         if listener.state != .off {
             listener.restart(languages: activeLanguages)
         }
@@ -338,7 +333,7 @@ final class AppModel {
                 save()
                 guard final else { return }
                 narrator.translated(
-                    job, result, in: conversation, seats: seatLanguages, readAloud: settings.readAloud,
+                    job, result, in: conversation, seats: seatLanguages, readAloud: readAloudSeats,
                     // Not over someone holding the orb to talk.
                     listening: listener.state != .off && !listener.isHeld
                 )
@@ -358,7 +353,7 @@ final class AppModel {
 
     func setReadAloud(_ on: Bool, for seat: Seat) {
         settingsStore.update { if on { $0.readAloud.insert(seat) } else { $0.readAloud.remove(seat) } }
-        listener.cancelsEcho = !settings.readAloud.isEmpty
+        listener.update(mic: micSetup)
         if on, let missing = Speaker.missingVoiceNotice(for: seatLanguages[seat]) { notice = missing }
     }
 

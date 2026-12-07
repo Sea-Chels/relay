@@ -17,10 +17,12 @@ final class MicrophoneStream {
 
     /// Called at most once per `start` when the mic stops without `stop` being called.
     var onLost: ((Loss) -> Void)?
-    /// Read before `prepare`: turns on Apple's echo cancellation and a `voice` to speak through, for
-    /// reading translations aloud. Off, the mic is left exactly as it is for plain listening.
-    var cancelsEcho = false
-    /// Set between `start` and `stop` when `cancelsEcho` is on.
+    /// Read before `prepare`. `readsAloud` adds a `voice` to speak through, and echo cancellation when
+    /// it plays into the room; otherwise the mic is left exactly as it is for plain listening.
+    var setup = MicSetup()
+    /// Set by `prepare`, from where sound is going then.
+    private(set) var cancelsEcho = false
+    /// Set between `start` and `stop` when `setup.readsAloud` is on.
     private(set) var voice: VoiceOutput?
 
     private let engine = AVAudioEngine()
@@ -31,10 +33,13 @@ final class MicrophoneStream {
     /// meaningful after the session is set up, so call this before building converters.
     func prepare() throws -> AVAudioFormat {
         let session = AVAudioSession.sharedInstance()
-        // A2DP is output only: with AirPods in, translations read aloud play in the ears while the phone's
-        // own mic keeps hearing the room.
-        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+        // A2DP is output only, for translations read into AirPods; HFP also offers their mic.
+        var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
+        if setup.prefersWornMic { options.insert(.allowBluetoothHFP) }
+        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: options)
         try session.setActive(true)
+        chooseInput(in: session)
+        cancelsEcho = setup.cancelsEcho(output: session.currentRoute.outputs.map(Self.output))
         let input = engine.inputNode
         try input.setVoiceProcessingEnabled(cancelsEcho)
         if cancelsEcho {
@@ -47,10 +52,40 @@ final class MicrophoneStream {
         return format
     }
 
+    /// Echo cancellation turns HFP on by itself, so the input is chosen explicitly either way. Logs the
+    /// kind of mic, never its name (AirPods are often named after their owner).
+    private func chooseInput(in session: AVAudioSession) {
+        let inputs = session.availableInputs ?? []
+        guard let wanted = setup.input(among: inputs.map(Self.port)),
+              let input = inputs.first(where: { Self.port($0) == wanted })
+        else { return }
+        do {
+            try session.setPreferredInput(input)
+            Diagnostics.speech.info("mic: \(String(describing: wanted), privacy: .public)")
+        } catch {
+            Diagnostics.speech.error("couldn't choose the mic: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private static func output(_ port: AVAudioSessionPortDescription) -> MicSetup.Output {
+        switch port.portType {
+        case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .headphones: .headphones
+        default: .room
+        }
+    }
+
+    private static func port(_ input: AVAudioSessionPortDescription) -> MicSetup.Port {
+        switch input.portType {
+        case .builtInMic: .builtIn
+        case .bluetoothHFP, .headsetMic: .worn
+        default: .other
+        }
+    }
+
     func start(into router: UtteranceRouter, format: AVAudioFormat) throws {
         let input = engine.inputNode
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(router))
-        if cancelsEcho {
+        if setup.readsAloud {
             let voice = try makeVoice()
             self.voice = voice
         }
@@ -62,6 +97,11 @@ final class MicrophoneStream {
             removeVoice()
             throw error
         }
+        let route = AVAudioSession.sharedInstance().currentRoute
+        Diagnostics.speech.info("""
+            route: in \(route.inputs.map(\.portType.rawValue), privacy: .public), \
+            out \(route.outputs.map(\.portType.rawValue), privacy: .public), echo cancellation \(self.cancelsEcho)
+            """)
         observers = [
             watch(AVAudioSession.interruptionNotification, from: AVAudioSession.sharedInstance()) { note in
                 let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt

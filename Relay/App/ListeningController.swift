@@ -27,14 +27,17 @@ final class ListeningController {
     @ObservationIgnored var isDeafened = false {
         didSet { router?.setDeafened(isDeafened) }
     }
-    /// On while any seat has read-aloud on (see `MicrophoneStream.cancelsEcho`). Changing it while
-    /// listening restarts the mic with the new setting.
-    @ObservationIgnored var cancelsEcho = false {
-        didSet {
-            guard cancelsEcho != oldValue else { return }
-            microphone.cancelsEcho = cancelsEcho
-            if state != .off { restart(languages: languages) }
-        }
+    /// Echo cancellation and which mic (see `MicSetup`). Takes effect on the next start or restart;
+    /// `update(mic:)` restarts for it.
+    @ObservationIgnored var mic = MicSetup() {
+        didSet { microphone.setup = mic }
+    }
+
+    /// Sets `mic`, restarting the mic when it changed while listening.
+    func update(mic: MicSetup) {
+        guard mic != self.mic else { return }
+        self.mic = mic
+        if state != .off { restart(languages: languages) }
     }
 
     /// True while the mic orb is held: everything heard is one message, ended by letting go (see `SpeechGate`).
@@ -50,8 +53,10 @@ final class ListeningController {
         }
     }
 
-    /// Where Relay's voice plays while listening with echo cancellation; nil otherwise.
+    /// Where Relay's voice plays while listening with something read aloud; nil otherwise.
     var voice: VoiceOutput? { microphone.voice }
+    /// Whether the mic is cancelling echo now (see `MicSetup.cancelsEcho(output:)`).
+    var cancelsEcho: Bool { microphone.cancelsEcho }
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()

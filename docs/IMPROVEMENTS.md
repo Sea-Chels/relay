@@ -153,12 +153,22 @@ OK. Each step's status is kept up to date here.
 
 ## Phase 4: Groups
 
-### 4.1 Each person hears their own translation. Status: not started
+### 4.1 Each person hears their own translation. Status: done (two-phone check pending)
 - With phones linked and read-aloud on, each phone speaks the translations into its owner's own audio,
   AirPods included. Builds on 2.1.
 - With AirPods, the mic is the AirPods' own, so each phone mostly hears its owner. That suits the existing
   cross-talk rule.
 - **Done when:** with two phones and AirPods, each person hears only their own language.
+- **As built:**
+  - Linked, each phone listens on a worn mic (AirPods or a headset) when one is connected (`MicSetup`).
+  - Linked, it reads aloud only into its owner's language; a far-seat toggle left on from sharing one
+    phone no longer applies.
+  - Found on the phone: read-aloud never reached AirPods. Apple's echo cancellation can't run on
+    AirPods' music-quality link, so iOS moved the sound to the speaker. Echo cancellation is now on only
+    when Relay's voice plays into the room; with headphones the mic can't hear it.
+  - Phone log with AirPods, single phone: phone mic in, AirPods out, echo cancellation off, 0 messages
+    heard while reading.
+  - The linked path needs two phones; the checks are in `docs/two-phone-checks.md`.
 
 ## Phase 5: Looks
 

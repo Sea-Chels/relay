@@ -121,6 +121,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   Retry.swift               retry-once for work that fails while a system service restarts
   StartRequest.swift        when a "Start Relay" request from Siri or a control may start the mic
   FirstLaunch.swift         when the two-screen welcome shows
+  MicSetup.swift            which mic listens, and echo cancellation only when the room hears Relay's voice
   ReadAloud.swift           which new translations are read aloud
   ShowThem.swift            which language the full-screen "Show them" card uses
   KeyboardChoice.swift      which installed keyboard Edit opens for a message's language
@@ -134,6 +135,7 @@ Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution
   App/SettingsStore         the saved settings
+  App/AppModel+Listening    which languages to listen for, the mic setup, which seats are read to
   App/AppModel+Debug        launch switches for testing without taps (debug builds only)
   App/StartRelayIntent      "Start Relay" for Siri, Shortcuts, the Action button and Control Center
   Controls/                 the Control Center / Lock Screen control (a small extension)

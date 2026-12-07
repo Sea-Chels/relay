@@ -32,7 +32,8 @@ extension AppModel {
     /// Read aloud: with `-debugListen`, `-debugReadAloud TEXT` adds TEXT as this phone's message with
     /// read-aloud on for the far seat, then logs how many messages the mic heard while its translation
     /// was read. `-debugNoDeafen` lets the mic hear Relay's voice, to show what the deafening prevents.
-    /// `-debugEcho` turns echo cancellation on without read-aloud. `-debugAccuracy SECONDS -debugExpect
+    /// `-debugEcho` sets up the mic as for read-aloud without reading (echo cancellation when sound goes
+    /// to the speaker; see `MicSetup`). `-debugAccuracy SECONDS -debugExpect
     /// TEXT` waits while something plays TEXT aloud nearby, then logs the word error rate of what was
     /// heard (the rate only; never the words). `-debugHold SECONDS -debugExpect TEXT` instead holds the
     /// mic orb that long with the mic off, lets go, and logs the same plus whether the mic went off again.
@@ -135,7 +136,7 @@ extension AppModel {
             for seat in Seat.allCases { setReadAloud(false, for: seat) }
         }
         if arguments.contains("-debugEcho") {
-            listener.cancelsEcho = true
+            listener.update(mic: MicSetup(readsAloud: true, prefersWornMic: listener.mic.prefersWornMic))
         }
         if arguments.contains("-debugListen") {
             toggleListening()
