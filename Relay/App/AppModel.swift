@@ -21,6 +21,7 @@ final class AppModel {
     let listener = ListeningController()
     let link = PeerLink()
     let lock = AppLock()
+    let welcome = WelcomeState()
 
     @ObservationIgnored private let translations = TranslationRunner()
     @ObservationIgnored private var store: ConversationStore?

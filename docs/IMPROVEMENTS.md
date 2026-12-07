@@ -49,7 +49,7 @@ Each step's status is kept up to date here.
 - The code stays the only secret, and the host still approves every join.
 - **Done when:** scanning the host's QR with the Camera app on another phone joins in one tap.
 
-### 1.4 Two-screen first launch. Status: in progress
+### 1.4 Two-screen first launch. Status: built and tested; waiting for OK
 - First launch is two screens:
   1. Pick your language and the other person's.
   2. Download what's needed (mic permission included).

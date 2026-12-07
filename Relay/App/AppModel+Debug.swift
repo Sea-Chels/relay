@@ -19,6 +19,10 @@ extension AppModel {
     /// Start requests: `-debugRequestListen` asks to listen the way Siri and Shortcuts do (before any
     /// `-debugGuess`, so a PIN makes it wait); the listening state is logged after the guesses.
     /// `-debugRemovePin` turns the PIN off at the end.
+    ///
+    /// Screens: `-debugFinishWelcome` marks the first-launch welcome done. Elsewhere, `-debugShowShare`
+    /// opens sharing, `-debugWelcomeDownloads` the welcome's second screen, and `-debugOpenLink URL`
+    /// opens a link as the Camera app would.
     func runDebugHooks(arguments: [String]) async {
         func value(after flag: String) -> String? {
             arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
@@ -87,6 +91,9 @@ extension AppModel {
         if arguments.contains("-debugRequestListen") {
             try? await Task.sleep(for: .seconds(3))
             Diagnostics.speech.info("debug after the request: \(String(describing: self.listener.state), privacy: .public)")
+        }
+        if arguments.contains("-debugFinishWelcome") {
+            welcome.finish()
         }
         if arguments.contains("-debugRemovePin") {
             lock.removePin()

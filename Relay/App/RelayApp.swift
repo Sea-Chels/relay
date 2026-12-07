@@ -23,8 +23,9 @@ struct RelayApp: App {
                 .tint(Theme.Palette.indigo)
                 .task {
                     await model.launch()
-                    // A join link opened the app: the sharing screen comes first; setup stays in Settings.
+                    // The welcome covers setup on a first launch; a join link opening the app puts sharing first.
                     showingSetup = !model.readiness.report.isReadyOffline && model.linkedJoinCode == nil
+                        && !model.welcome.isNeeded
                     #if DEBUG
                     // Simulator screenshots: setup can never finish there, so its sheet would hide the conversation.
                     if ProcessInfo.processInfo.arguments.contains("-skipSetupSheet") { showingSetup = false }
@@ -65,6 +66,8 @@ struct RelayApp: App {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.Palette.canvas.ignoresSafeArea())
+            } else if model.welcome.isNeeded {
+                WelcomeView()
             } else {
                 ConversationView { showingSetup = true }
                     .translationPrompts(from: model.readiness, active: !showingSetup)

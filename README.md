@@ -8,6 +8,8 @@ An iPhone app for face-to-face conversations across languages. It works **100% o
 
 ## How it works
 
+The first launch is two screens: pick your language and the other person's, then download what they need (and allow the mic). Everything else is in Settings, and your name is asked the first time you share a conversation.
+
 The screen is split in two. The top half is drawn upside down for the person across the table, and the bottom half faces you. Each half picks its language, then one tap on the mic orb in the middle starts listening for both of you:
 
 1. A voice-activity detector (`VoiceActivityDetector`, adaptive to background noise) cuts the audio into utterances.
@@ -102,6 +104,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   PinLock.swift             app PIN rules, wrong-guess waits, kill switches
   Retry.swift               retry-once for work that fails while a system service restarts
   StartRequest.swift        when a "Start Relay" request from Siri or a control may start the mic
+  FirstLaunch.swift         when the two-screen welcome shows
 Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
@@ -114,7 +117,7 @@ Relay/
                             KeychainItem, Preferences, AppLock, PeerLink, SaveQueue, TranslationRunner
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
-                            AppLockSettings, LockView
+                            RequirementsList, WelcomeView, AppLockSettings, LockView
 ```
 
 ## Adding a language
