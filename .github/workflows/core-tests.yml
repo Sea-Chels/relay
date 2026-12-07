@@ -1,0 +1,22 @@
+name: Core tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: core-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Test RelayCore
+        working-directory: Packages/RelayCore
+        run: swift test
