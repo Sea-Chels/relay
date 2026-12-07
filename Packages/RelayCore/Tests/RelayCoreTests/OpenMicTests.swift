@@ -83,6 +83,28 @@ private func feed(
         #expect(LanguageResolver.resolve([korean, english], plausibility: noPlausibility) == english)
     }
 
+    /// Readings captured on an iPhone 16 Pro: the English recognizer's confidence is what separates them.
+    @Test func realDeviceReadingsResolveByConfidenceNotClassifier() {
+        let hangulAlwaysLooksKorean: (String, LanguageID) -> Double = { _, language in language == .korean ? 1 : 0.5 }
+        let englishSpoken = [
+            Hypothesis(language: .korean, text: "헬로 하우 아유", confidence: 0.72),
+            Hypothesis(language: .english, text: "Hello how are you", confidence: 0.88),
+        ]
+        let koreanSpoken = [
+            Hypothesis(language: .english, text: "Anyone has a", confidence: 0.44),
+            Hypothesis(language: .korean, text: "안녕하세요 반가워요", confidence: 0.61),
+        ]
+        #expect(LanguageResolver.resolve(englishSpoken, plausibility: hangulAlwaysLooksKorean)?.language == .english)
+        #expect(LanguageResolver.resolve(koreanSpoken, plausibility: hangulAlwaysLooksKorean)?.language == .korean)
+    }
+
+    @Test func classifierBreaksTiesBetweenSameScriptLanguages() {
+        let english = Hypothesis(language: .english, text: "Dónde está la estación", confidence: 0.7)
+        let spanish = Hypothesis(language: .spanish, text: "Dónde está la estación", confidence: 0.68)
+        let korean = Hypothesis(language: .korean, text: "돈데", confidence: 0.3)
+        #expect(LanguageResolver.resolve([english, spanish, korean])?.language == .spanish)
+    }
+
     @Test func emptyReadingsAreIgnored() {
         let english = Hypothesis(language: .english, text: "Thanks", confidence: 0.8)
         let korean = Hypothesis(language: .korean, text: "  ", confidence: 0.99)
@@ -140,5 +162,31 @@ private func feed(
         #expect(report.missingDownloads(for: .english) == [.translation(from: .korean, to: .english)])
         #expect(report.progress(of: missing) == 0.25)
         #expect(report.progress(of: []) == 1)
+    }
+}
+
+@Suite struct RecognizerTimelineTests {
+    @Test func backToBackBuffersCarryNoTimestamp() {
+        var timeline = RecognizerTimeline()
+        #expect(timeline.place(intendedStart: 0, duration: 0.0214) == nil)
+        // Mic says the next buffer starts at 0.02133s; the resampled one ran slightly longer. Still contiguous.
+        #expect(timeline.place(intendedStart: 0.021333, duration: 0.0214) == nil)
+        #expect(abs(timeline.nextStart - 0.0428) < 1e-9)
+    }
+
+    @Test func gapAfterSilenceGetsExplicitStartThatNeverOverlaps() {
+        var timeline = RecognizerTimeline()
+        _ = timeline.place(intendedStart: 0, duration: 2)
+        let start = timeline.place(intendedStart: 3.5, duration: 0.02)
+        #expect(start == 3.5)
+        #expect(start.map { $0 >= 2 } == true)
+        #expect(abs(timeline.nextStart - 3.52) < 1e-9)
+    }
+
+    @Test func intendedStartBeforeTimelineEndNeverGoesBackwards() {
+        var timeline = RecognizerTimeline()
+        _ = timeline.place(intendedStart: 0, duration: 1.001)
+        #expect(timeline.place(intendedStart: 1.0, duration: 0.5) == nil)
+        #expect(abs(timeline.nextStart - 1.501) < 1e-9)
     }
 }

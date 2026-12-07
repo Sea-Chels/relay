@@ -41,11 +41,19 @@ public enum Script: Sendable {
     }
 }
 
+/// Decides which seated language an utterance was in.
+///
+/// Recognizer confidence carries the decision: on device, a recognizer hearing its own language
+/// scored 0.77–0.88 while one hearing the other language dropped to 0.21–0.46. Script is a small
+/// penalty for a recognizer that wrote the wrong alphabet. Apple's text classifier is only a
+/// tie-breaker between languages sharing a script (English vs Spanish): across scripts it is
+/// useless, since any Hangul output reads as confidently "Korean", even a mangled English sentence.
 public enum LanguageResolver {
     public struct Weights: Sendable {
-        public var confidence = 0.5
-        public var plausibility = 0.3
+        public var confidence = 0.8
         public var script = 0.2
+        /// Added only when choosing among languages that share the leading reading's script.
+        public var plausibility = 0.3
         /// Below this the "utterance" is most likely a cough, laugh or background noise.
         public var minimumScore = 0.3
 
@@ -63,9 +71,9 @@ public enum LanguageResolver {
         return hypotheses[NLLanguage(rawValue: language.info.translationCode)] ?? 0
     }
 
-    public static func score(_ hypothesis: Hypothesis, plausibility: Double, weights: Weights = Weights()) -> Double {
+    /// Confidence plus script fit, 0...1.
+    public static func score(_ hypothesis: Hypothesis, weights: Weights = Weights()) -> Double {
         weights.confidence * (hypothesis.confidence ?? unknownConfidence)
-            + weights.plausibility * plausibility
             + weights.script * hypothesis.language.info.script.share(in: hypothesis.text)
     }
 
@@ -77,8 +85,15 @@ public enum LanguageResolver {
     ) -> Hypothesis? {
         let scored = hypotheses
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .map { ($0, score($0, plausibility: plausibility($0.text, $0.language), weights: weights)) }
-        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 >= weights.minimumScore else { return nil }
-        return best.0
+            .map { (hypothesis: $0, score: score($0, weights: weights)) }
+        guard let leader = scored.max(by: { $0.score < $1.score }), leader.score >= weights.minimumScore else {
+            return nil
+        }
+        let sameScript = scored.filter { $0.hypothesis.language.info.script == leader.hypothesis.language.info.script }
+        guard sameScript.count > 1 else { return leader.hypothesis }
+        return sameScript.max { lhs, rhs in
+            lhs.score + weights.plausibility * plausibility(lhs.hypothesis.text, lhs.hypothesis.language)
+                < rhs.score + weights.plausibility * plausibility(rhs.hypothesis.text, rhs.hypothesis.language)
+        }?.hypothesis
     }
 }
