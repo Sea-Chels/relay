@@ -74,6 +74,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var name = ""
     /// Seats whose reader hears translations into their language read aloud. Off for both by default.
     public var readAloud: Set<Seat> = []
+    /// Names, places and terms to listen for (see `WordList`). Always stored cleaned.
+    public var listenFor: [String] = []
 
     public static let maximumNameLength = 30
 
@@ -92,7 +94,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case layout, retention, name, readAloud
+        case layout, retention, name, readAloud, listenFor
         /// Earlier versions stored a single "same direction" switch.
         case sameDirection
     }
@@ -107,6 +109,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         retention = (try? container.decodeIfPresent(Retention.self, forKey: .retention)) ?? Retention.standard
         name = Self.cleanName((try? container.decodeIfPresent(String.self, forKey: .name)) ?? "")
         readAloud = (try? container.decodeIfPresent(Set<Seat>.self, forKey: .readAloud)) ?? []
+        listenFor = WordList.clean(((try? container.decodeIfPresent([String].self, forKey: .listenFor)) ?? []).joined(separator: "\n"))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -115,5 +118,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
         try container.encode(retention, forKey: .retention)
         try container.encode(name, forKey: .name)
         try container.encode(readAloud, forKey: .readAloud)
+        try container.encode(listenFor, forKey: .listenFor)
     }
 }

@@ -30,6 +30,8 @@ Tap any message to show it full screen in large type, in the other person's lang
 
 Tap the mic orb for open mic, or press and hold it to talk and let go to finish: in a noisy place, holding keeps the noise from starting messages, and a pause mid-sentence doesn't end the message. Holding works whether open mic is on or off.
 
+Settings → Words to listen for: names, places and terms that get misheard. Apple's main recognizer can't take a list, so in English and Spanish Apple's dictation model hears the same audio with the list, and listed words it hears replace the main recognizer's guesses there (see `docs/benchmarks/words-to-listen-for.md`). Kept only on this phone.
+
 Long-press a misheard message and choose Edit to fix its words; Relay translates it again. In a shared conversation you can edit only your own messages, and the fix reaches the other phones (each phone checks it came from the phone that heard the message).
 
 If a seat picks a language that isn't downloaded yet, that half says so in its own language and offers a Download button. Downloads keep running in the background.
@@ -117,6 +119,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   FirstLaunch.swift         when the two-screen welcome shows
   ReadAloud.swift           which new translations are read aloud
   ShowThem.swift            which language the full-screen "Show them" card uses
+  WordList.swift            words to listen for: cleaning the list, taking listed words from dictation
   SpeechGate.swift          the voice detector, or the held mic orb, decides where messages start and end
   MicPress.swift            a tap on the mic orb toggles open mic; a hold talks until let go
 Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)

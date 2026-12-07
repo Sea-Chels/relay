@@ -54,6 +54,7 @@ final class AppModel {
         narrator.speaker.onSpeakingChanged = { [weak self] speaking in self?.listener.isDeafened = speaking }
         narrator.speaker.output = { [weak self] in self?.listener.voice }
         listener.cancelsEcho = !settings.readAloud.isEmpty
+        listener.listenFor = settings.listenFor
     }
 
     func launch() async {
@@ -69,6 +70,7 @@ final class AppModel {
             notice = "Couldn't open saved conversations: \(error.localizedDescription)"
         }
         await readiness.refresh(for: seatLanguages.all)
+        if !settings.listenFor.isEmpty { readiness.prepareWordList(for: seatLanguages.all) }
         listener.prepareDetector()
         scheduleTranslations()
         launched = true
@@ -362,6 +364,16 @@ final class AppModel {
         saveSettings()
         listener.cancelsEcho = !settings.readAloud.isEmpty
         if on, let missing = Speaker.missingVoiceNotice(for: seatLanguages[seat]) { notice = missing }
+    }
+
+    /// `text`: as typed, one per line or separated by commas.
+    func setListenFor(_ text: String) {
+        let words = WordList.clean(text)
+        guard words != settings.listenFor else { return }
+        settings.listenFor = words
+        saveSettings()
+        listener.listenFor = words
+        if !words.isEmpty { readiness.prepareWordList(for: seatLanguages.all) }
     }
 
     func setRetention(_ retention: Retention) {

@@ -10,6 +10,7 @@ struct SetupView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmingErase = false
     @State private var nameDraft = ""
+    @State private var wordsDraft = ""
 
     private var readiness: ReadinessModel { model.readiness }
     private var report: ReadinessReport { readiness.report }
@@ -28,6 +29,7 @@ struct SetupView: View {
                         .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Palette.muted)
                     nameCard
+                    wordsCard
                     layoutCard
                     historyCard
                     AppLockCard()
@@ -52,8 +54,14 @@ struct SetupView: View {
                 Text("The encryption key is deleted too, so this can't be undone.")
             }
             .translationPrompts(from: readiness, active: true)
-            .onAppear { nameDraft = model.settings.name }
-            .onDisappear { model.setName(nameDraft) }
+            .onAppear {
+                nameDraft = model.settings.name
+                wordsDraft = WordList.text(of: model.settings.listenFor)
+            }
+            .onDisappear {
+                model.setName(nameDraft)
+                model.setListenFor(wordsDraft)
+            }
         }
     }
 
@@ -67,6 +75,20 @@ struct SetupView: View {
                 .padding(Theme.Spacing.m)
                 .background(Theme.Palette.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.field))
             Text("Goes on your messages when phones share a conversation.")
+                .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
+        }
+        .card()
+    }
+
+    private var wordsCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("Words to listen for").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
+            TextField("Seoyeon, Haeundae, Kubernetes", text: $wordsDraft, axis: .vertical)
+                .lineLimit(2...6)
+                .autocorrectionDisabled()
+                .padding(Theme.Spacing.m)
+                .background(Theme.Palette.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.field))
+            Text("Names, places and terms that get misheard, one per line or separated by commas. Helps English and Spanish; needs a one-time download while online. Kept only on this phone.")
                 .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
         }
         .card()

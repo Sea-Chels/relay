@@ -10,6 +10,8 @@ enum TranscriptionError: Error {
 
 /// One long-lived on-device recognizer for one language, alive for a whole listening session.
 /// Audio arrives with timestamps; each utterance is read back by finalizing through its end time.
+/// With words to listen for, in a language that uses it, Apple's dictation model hears the same audio
+/// with the list and lends the listed words (see `WordList.merge`).
 /// iOS caps how many recognizers an app may hold, so there is exactly one of these per seated language.
 @MainActor
 final class LanguageStream {
@@ -23,10 +25,15 @@ final class LanguageStream {
     }
 
     private let analyzer: SpeechAnalyzer
+    private let words: [String]
+    private let hasDictation: Bool
     private var finals: [Piece] = []
     private var finalizedThrough: TimeInterval = 0
+    private var dictated: [Piece] = []
+    private var dictatedThrough: TimeInterval = 0
     private var lastResultAt = ContinuousClock.now
     private var results: Task<Void, Never>?
+    private var dictationResults: Task<Void, Never>?
 
     /// After `finalize(through:)` returns, results may still be in flight on the stream. The wait ends as soon
     /// as the recognizer reports it has finalized through the utterance's end. A recognizer that heard nothing
@@ -39,12 +46,14 @@ final class LanguageStream {
 
     private init(
         language: LanguageID, audioFormat: AVAudioFormat,
-        input: AsyncStream<AnalyzerInput>.Continuation, analyzer: SpeechAnalyzer
+        input: AsyncStream<AnalyzerInput>.Continuation, analyzer: SpeechAnalyzer, words: [String], hasDictation: Bool
     ) {
         self.language = language
         self.audioFormat = audioFormat
         self.input = input
         self.analyzer = analyzer
+        self.words = words
+        self.hasDictation = hasDictation
     }
 
     static func transcriber(for locale: Locale) -> SpeechTranscriber {
@@ -54,15 +63,38 @@ final class LanguageStream {
         )
     }
 
-    static func start(_ language: LanguageID) async throws -> LanguageStream {
+    /// The dictation model for `words`, when the language uses one and it's installed. Its assets are
+    /// fetched with the main recognizer's (see `ReadinessModel`); a phone without them goes without.
+    private static func dictation(for language: LanguageID, words: [String]) async -> DictationTranscriber? {
+        guard !words.isEmpty, language.info.wordListUsesDictation,
+              let locale = await DictationTranscriber.supportedLocale(equivalentTo: language.info.speechLocale),
+              await DictationTranscriber.installedLocales.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) })
+        else { return nil }
+        return dictationTranscriber(for: locale)
+    }
+
+    static func dictationTranscriber(for locale: Locale) -> DictationTranscriber {
+        DictationTranscriber(
+            locale: locale, contentHints: [.shortForm], transcriptionOptions: [], reportingOptions: [], attributeOptions: []
+        )
+    }
+
+    static func start(_ language: LanguageID, words: [String]) async throws -> LanguageStream {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language.info.speechLocale) else {
             throw TranscriptionError.unsupportedLanguage(language)
         }
         let transcriber = transcriber(for: locale)
+        let dictation = await dictation(for: language, words: words)
+        let modules: [any SpeechModule] = [transcriber] + (dictation.map { [$0] } ?? [])
         let analyzer = SpeechAnalyzer(
-            modules: [transcriber], options: .init(priority: .userInitiated, modelRetention: .processLifetime)
+            modules: modules, options: .init(priority: .userInitiated, modelRetention: .processLifetime)
         )
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
+        if dictation != nil {
+            let context = AnalysisContext()
+            context.contextualStrings[.general] = words
+            try await analyzer.setContext(context)
+        }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules) else {
             throw TranscriptionError.noAudioFormat
         }
         try await analyzer.prepareToAnalyze(in: format)
@@ -70,7 +102,10 @@ final class LanguageStream {
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         try await analyzer.start(inputSequence: stream)
 
-        let languageStream = LanguageStream(language: language, audioFormat: format, input: continuation, analyzer: analyzer)
+        let languageStream = LanguageStream(
+            language: language, audioFormat: format, input: continuation, analyzer: analyzer,
+            words: words, hasDictation: dictation != nil
+        )
         languageStream.results = Task { [weak languageStream] in
             do {
                 for try await result in transcriber.results {
@@ -78,6 +113,18 @@ final class LanguageStream {
                 }
             } catch {
                 // The stream ends with an error when the analyzer is cancelled; nothing to recover.
+            }
+        }
+        if let dictation {
+            Diagnostics.speech.info("\(language.rawValue) listening for \(words.count) words with dictation")
+            languageStream.dictationResults = Task { [weak languageStream] in
+                do {
+                    for try await result in dictation.results {
+                        languageStream?.receiveDictation(result)
+                    }
+                } catch {
+                    // Ends with an error on cancel, as above.
+                }
             }
         }
         return languageStream
@@ -88,7 +135,7 @@ final class LanguageStream {
         try await analyzer.finalize(through: CMTime(seconds: end, preferredTimescale: Self.timescale))
         let finalized = ContinuousClock.now
         let deadline = finalized + Self.resultArrivalTimeout
-        while finalizedThrough < end, ContinuousClock.now < deadline,
+        while finalizedThrough < end || (hasDictation && dictatedThrough < end), ContinuousClock.now < deadline,
               ContinuousClock.now - max(finalized, lastResultAt) < Self.resultQuietPeriod {
             try? await Task.sleep(for: Self.resultArrivalPoll)
         }
@@ -104,8 +151,16 @@ final class LanguageStream {
             """)
         finals.removeAll { $0.start < end }
         let text = pieces.reduce(into: AttributedString()) { $0 += $1.text }
+        var heard = String(text.characters)
+        if hasDictation {
+            let dictation = dictated.filter { $0.start < end }.reduce(into: "") { $0 += String($1.text.characters) }
+            dictated.removeAll { $0.start < end }
+            let merged = WordList.merge(heard: heard, dictated: dictation, words: words)
+            heard = merged.text
+            Diagnostics.speech.info("\(self.language.rawValue) took \(merged.replaced) listed words from dictation")
+        }
         return Hypothesis(
-            language: language, text: TranscriptText.tidy(String(text.characters)), confidence: Self.meanConfidence(of: text)
+            language: language, text: TranscriptText.tidy(heard), confidence: Self.meanConfidence(of: text)
         )
     }
 
@@ -113,6 +168,7 @@ final class LanguageStream {
         input.finish()
         await analyzer.cancelAndFinishNow()
         results?.cancel()
+        dictationResults?.cancel()
     }
 
     private func receive(_ result: SpeechTranscriber.Result) {
@@ -126,6 +182,14 @@ final class LanguageStream {
         finalizedThrough = max(finalizedThrough, result.resultsFinalizationTime.seconds)
         if result.isFinal {
             finals.append(Piece(start: result.range.start.seconds, text: result.text))
+        }
+    }
+
+    private func receiveDictation(_ result: DictationTranscriber.Result) {
+        lastResultAt = .now
+        dictatedThrough = max(dictatedThrough, result.resultsFinalizationTime.seconds)
+        if result.isFinal {
+            dictated.append(Piece(start: result.range.start.seconds, text: result.text))
         }
     }
 

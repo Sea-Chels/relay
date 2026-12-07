@@ -42,6 +42,14 @@ final class ListeningController {
     /// Whether the current hold turned the mic on, so letting go turns it off again.
     @ObservationIgnored private var holdOpenedMic = false
 
+    /// Words to listen for (see `WordList`). Changing them while listening restarts with the new list.
+    @ObservationIgnored var listenFor: [String] = [] {
+        didSet {
+            guard listenFor != oldValue else { return }
+            if state != .off { restart(languages: languages) }
+        }
+    }
+
     /// Where Relay's voice plays while listening with echo cancellation; nil otherwise.
     var voice: VoiceOutput? { microphone.voice }
     @ObservationIgnored var onError: ((String) -> Void)?
@@ -72,6 +80,7 @@ final class ListeningController {
         let run = run
         let unique = languages.removingDuplicates()
         self.languages = unique
+        let words = listenFor
         prepareDetector()
         let previous = lifecycle
         lifecycle = Task {
@@ -80,7 +89,7 @@ final class ListeningController {
             var opened: [LanguageStream] = []
             do {
                 for language in unique {
-                    opened.append(try await LanguageStream.start(language))
+                    opened.append(try await LanguageStream.start(language, words: words))
                 }
                 guard run == self.run else {
                     for stream in opened { await stream.stop() }

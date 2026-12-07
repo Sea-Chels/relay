@@ -14,6 +14,9 @@ extension AppModel {
     /// App lock: `-debugSetPin CODE` and `-debugSetEraseCode CODE` set them and lock the app;
     /// `-debugGuess CODE` (repeatable) enters a code on the lock screen and logs the answer.
     ///
+    /// Words: `-debugListenFor WORDS` (comma-separated) sets the words to listen for before anything else
+    /// and puts the earlier list back after `-debugAccuracy`.
+    ///
     /// Audio: `-debugListen` turns the mic on; `-debugInterrupt` then posts the notice iOS sends when a
     /// call or Siri takes the mic, and logs the listening state after.
     ///
@@ -56,6 +59,10 @@ extension AppModel {
         }
         func values(after flag: String) -> [String] {
             arguments.indices.filter { arguments[$0] == flag && arguments.indices.contains($0 + 1) }.map { arguments[$0 + 1] }
+        }
+        let listenForBefore = settings.listenFor
+        if let words = value(after: "-debugListenFor") {
+            setListenFor(words)
         }
         if arguments.contains("-debugAutoAllow") {
             link.onJoinRequest = { [weak self] person in self?.link.allow(person.phone) }
@@ -152,6 +159,7 @@ extension AppModel {
             let rate = Self.wordErrorRate(heard: heard, expected: expected)
             let echo = listener.cancelsEcho ? "on" : "off"
             for seat in Seat.allCases { setReadAloud(readAloudBefore.contains(seat), for: seat) }
+            if arguments.contains("-debugListenFor") { setListenFor(WordList.text(of: listenForBefore)) }
             Diagnostics.speech.info("debug accuracy, echo cancellation \(echo, privacy: .public): \(self.conversation.utterances.count - count) messages, word error rate \(Int((rate * 100).rounded()))%")
         }
         if let seconds = value(after: "-debugHold").flatMap(Double.init), let expected = value(after: "-debugExpect") {

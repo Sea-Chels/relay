@@ -125,6 +125,27 @@ final class ReadinessModel {
         }
     }
 
+    /// Fetches the dictation model that "words to listen for" uses (see `LanguageInfo.wordListUsesDictation`),
+    /// for the languages given; nothing happens when it's installed. Optional, so it isn't part of being
+    /// ready offline: without it, listening carries on without the word list.
+    func prepareWordList(for languages: [LanguageID]) {
+        for language in languages where language.info.wordListUsesDictation {
+            Task {
+                do {
+                    guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: language.info.speechLocale),
+                          let request = try await AssetInventory.assetInstallationRequest(
+                              supporting: [LanguageStream.dictationTranscriber(for: locale)]
+                          )
+                    else { return }
+                    try await request.downloadAndInstall()
+                    Diagnostics.speech.info("\(language.rawValue) dictation model installed for the word list")
+                } catch {
+                    Diagnostics.speech.error("\(language.rawValue) dictation model download failed: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
     /// The system caps how many speech locales one app may hold; free a slot from a language no longer seated.
     private func reserve(_ locale: Locale) async throws {
         let reserved = await AssetInventory.reservedLocales

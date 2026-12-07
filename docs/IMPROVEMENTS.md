@@ -109,6 +109,11 @@ OK. Each step's status is kept up to date here.
 - A short list in Settings: names, places, work terms. Passed to the speech engine as contextual strings,
   so they're heard correctly.
 - Stored with the other preferences (excluded from backups).
+- **As built:** Apple's main recognizer (`SpeechTranscriber`) turned out to ignore word lists. So with a
+  list, Relay also runs Apple's dictation model on the same audio with the list, and takes only the listed
+  words from it (`WordList.merge`). Listed names heard right on the Mac test: 2 of 13 without, 7 of 13
+  merged. English and Spanish only: in Korean the main recognizer was already better and dictation was
+  slower. Details in `docs/benchmarks/words-to-listen-for.md`.
 
 ### 3.2 On-device polish, with Korean's three speech levels. Status: not started
 - Uses Apple's on-device model (Foundation Models framework) to refine Apple Translation's draft. The
