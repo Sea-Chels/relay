@@ -64,7 +64,7 @@ private struct PrivacyShield: View {
         ZStack {
             Theme.Palette.canvas
             Image(systemName: "lock.fill")
-                .font(.largeTitle)
+                .font(Theme.Icon.hero)
                 .foregroundStyle(Theme.Palette.muted)
         }
         .ignoresSafeArea()

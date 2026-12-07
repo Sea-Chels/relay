@@ -95,7 +95,7 @@ struct ConversationView: View {
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: Theme.Size.toolbarIcon, weight: .medium))
+                .font(Theme.Icon.toolbar)
                 .foregroundStyle(Theme.Palette.muted)
                 .frame(width: Theme.Size.minTouchTarget, height: Theme.Size.minTouchTarget)
                 .background(Theme.Palette.card, in: Circle())
@@ -152,7 +152,7 @@ private struct MicOrb: View {
                     .frame(width: Theme.Size.micOrb, height: Theme.Size.micOrb)
                     .shadow(color: Theme.Palette.ink.opacity(Theme.Opacity.hairline), radius: Theme.Spacing.s, y: 2)
                 Image(systemName: icon)
-                    .font(.title2.weight(.semibold))
+                    .font(Theme.Icon.control)
                     .foregroundStyle(isOn ? .white : Theme.Palette.ink)
                     .contentTransition(.symbolEffect(.replace))
             }

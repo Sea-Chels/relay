@@ -5,6 +5,8 @@ import UIKit
 /// Every shared visual value lives here; views reference these instead of re-typing literals.
 enum Theme {
     enum Spacing {
+        /// Between a title and its one-line detail.
+        static let xxs = xs / 2
         static let xs: CGFloat = 4
         static let s: CGFloat = 8
         static let m: CGFloat = 12
@@ -78,6 +80,24 @@ enum Theme {
         static let status = Font.system(.footnote, design: .rounded).weight(.medium)
         static let code = Font.system(.title2, design: .monospaced).weight(.semibold)
         static let speaker = Font.system(.caption, design: .rounded).weight(.semibold)
+        /// The seat's language name, faint, in an empty half.
+        static let watermark = Font.system(.largeTitle, design: .rounded).weight(.bold)
+    }
+
+    /// SF Symbol sizes, by role.
+    enum Icon {
+        /// The one symbol a screen is about: the lock, setup's status.
+        static let hero = Font.largeTitle
+        /// The mic orb's symbol.
+        static let control = Font.title2.weight(.semibold)
+        /// Leads a banner that needs attention.
+        static let status = Font.title2
+        /// Sits in a row beside text.
+        static let inline = Font.title3
+        /// The round buttons beside the mic orb.
+        static let toolbar = Font.system(size: Size.toolbarIcon, weight: .medium)
+        /// The chevron on a menu button.
+        static let disclosure = Font.caption.weight(.bold)
     }
 
     static func accent(_ seat: Seat) -> Color {

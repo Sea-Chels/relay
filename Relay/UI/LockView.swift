@@ -13,7 +13,7 @@ struct LockView: View {
         VStack(spacing: Theme.Spacing.l) {
             Spacer()
             Image(systemName: "lock.fill")
-                .font(.largeTitle)
+                .font(Theme.Icon.hero)
                 .foregroundStyle(Theme.Palette.muted)
                 .accessibilityHidden(true)
             Text("Enter your PIN")

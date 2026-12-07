@@ -55,7 +55,7 @@ struct SeatPanel: View {
             .overlay {
                 if lines.isEmpty && model.listener.state != .hearing {
                     Text(language.info.nativeName)
-                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                        .font(Theme.Typography.watermark)
                         .foregroundStyle(Theme.accent(seat).opacity(Theme.Opacity.glow))
                         .accessibilityHidden(true)
                 }
@@ -126,7 +126,7 @@ struct LanguagePicker: View {
             HStack(spacing: Theme.Spacing.s) {
                 Text(selection.info.nativeName)
                 Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
+                    .font(Theme.Icon.disclosure)
             }
             .font(Theme.Typography.chip)
             .foregroundStyle(.white)
@@ -154,7 +154,7 @@ struct DownloadBanner: View {
             HStack(spacing: Theme.Spacing.m) {
                 Image(systemName: unavailable ? "xmark.octagon.fill" : "arrow.down.circle.fill")
                     .foregroundStyle(unavailable ? Theme.Palette.danger : Theme.Palette.warning)
-                    .font(.title2)
+                    .font(Theme.Icon.status)
                 Text(unavailable ? "\(language.info.englishName) isn't supported on this iPhone" : prompts.needsDownload)
                     .font(Theme.Typography.status)
                     .foregroundStyle(Theme.Palette.ink)

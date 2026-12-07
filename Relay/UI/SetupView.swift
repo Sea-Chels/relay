@@ -78,7 +78,7 @@ struct SetupView: View {
         let ready = report.isReadyOffline
         return HStack(spacing: Theme.Spacing.m) {
             Image(systemName: ready ? "checkmark.seal.fill" : "icloud.and.arrow.down")
-                .font(.largeTitle)
+                .font(Theme.Icon.hero)
                 .foregroundStyle(ready ? Theme.Palette.success : Theme.Palette.warning)
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(ready ? "Ready offline" : "Almost there")
@@ -111,7 +111,7 @@ struct SetupView: View {
 
     private var historyCard: some View {
         HStack(spacing: Theme.Spacing.m) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text("Auto-delete conversations").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
                 Text("Counted from each conversation's last message.")
                     .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
@@ -162,7 +162,7 @@ private struct RequirementRow: View {
             Image(systemName: symbol)
                 .foregroundStyle(Theme.Palette.muted)
                 .frame(width: Theme.Size.progressRing)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(title).font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
                 Text(detail).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
             }
@@ -182,7 +182,7 @@ private struct RequirementRow: View {
             ProgressRing(progress: progress, tint: Theme.Palette.indigo)
         case .ready:
             Image(systemName: "checkmark.circle.fill")
-                .font(.title3)
+                .font(Theme.Icon.inline)
                 .foregroundStyle(Theme.Palette.success)
                 .accessibilityLabel("Ready")
         case .needsAction:
