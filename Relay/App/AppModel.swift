@@ -430,25 +430,31 @@ final class AppModel {
         }
     }
 
-    func eraseAllConversations() async {
+    /// False, with a notice saying why, when erasing failed.
+    @discardableResult
+    func eraseAllConversations() async -> Bool {
         await finishSaving()
         do {
             try ConversationStore.eraseAll()
             store = try ConversationStore.open()
             replaceConversation()
             history = []
+            return true
         } catch {
             notice = "Couldn't erase conversations: \(error.localizedDescription)"
+            return false
         }
     }
 
     /// The kill switch: also leaves any shared conversation and stops listening, so nothing from before
-    /// the erase can arrive afterward. Shows no notice, so the app looks the same as always.
+    /// the erase can arrive afterward. Shows no notice when it worked, so the app looks the same as
+    /// always; a failure stays on screen, because believing an erase worked when it didn't is worse.
     private func eraseEverything() async {
         listener.discard()
         link.leave()
-        await eraseAllConversations()
-        notice = nil
+        if await eraseAllConversations() {
+            notice = nil
+        }
     }
 
     /// Puts `next` on screen with fresh per-conversation state.

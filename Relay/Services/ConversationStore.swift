@@ -25,13 +25,14 @@ actor ConversationStore {
         return ConversationStore(directory: directory, key: try ConversationKeychain.loadOrCreateKey())
     }
 
-    /// Removes every conversation file and the key that encrypts them.
+    /// Removes the key that encrypts every conversation file, then the files. Key first: once it's gone
+    /// the files are unreadable, so even an erase that fails partway leaves nothing that can be opened.
     static func eraseAll() throws {
+        try ConversationKeychain.deleteKey()
         let directory = try directoryURL()
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }
-        try ConversationKeychain.deleteKey()
     }
 
     func save(_ conversation: Conversation) throws {
