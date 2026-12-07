@@ -115,6 +115,10 @@ final class AppModel {
     }
 
     func becameActive() {
+        // Apple's translator refuses work while the app is off screen, which happens when a linked phone
+        // receives messages while locked; translate them now that someone can read them.
+        failedTranslations.removeAll()
+        scheduleTranslations()
         Task {
             await readiness.refresh(for: seatLanguages.all)
             await purgeExpired()
