@@ -46,15 +46,43 @@ actor ConversationStore {
     }
 
     func mostRecent() throws -> Conversation? {
-        let files = try FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
-        ).filter { $0.pathExtension == Self.fileExtension }
-
-        let newest = try files.max { lhs, rhs in
+        let newest = try files().max { lhs, rhs in
             try modificationDate(lhs) < modificationDate(rhs)
         }
         guard let newest else { return nil }
         return try SealedCodec.open(Conversation.self, from: Data(contentsOf: newest), key: key)
+    }
+
+    /// Every saved conversation, newest activity first. A file that won't open is skipped, not fatal.
+    func all() throws -> [Conversation] {
+        try files().compactMap { url in
+            do {
+                return try SealedCodec.open(Conversation.self, from: Data(contentsOf: url), key: key)
+            } catch {
+                Diagnostics.storage.error("skipped unreadable conversation file: \(error.localizedDescription)")
+                return nil
+            }
+        }
+        .sorted { $0.lastActivity > $1.lastActivity }
+    }
+
+    /// Deletes conversations whose last activity is older than `retention` allows; returns their ids.
+    @discardableResult
+    func purge(_ retention: Retention, now: Date) throws -> [UUID] {
+        let expired = try all().filter { retention.isExpired(lastActivity: $0.lastActivity, now: now) }.map(\.id)
+        for id in expired {
+            try delete(id)
+        }
+        if !expired.isEmpty {
+            Diagnostics.storage.info("auto-deleted \(expired.count) conversations")
+        }
+        return expired
+    }
+
+    private func files() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
+        ).filter { $0.pathExtension == Self.fileExtension }
     }
 
     private func modificationDate(_ url: URL) throws -> Date {

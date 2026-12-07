@@ -8,6 +8,9 @@ import SwiftUI
 @Observable
 final class AppModel {
     private(set) var seatLanguages: SeatLanguages
+    private(set) var settings: AppSettings
+    /// Saved conversations, newest first; filled by `loadHistory()` when the history screen opens.
+    private(set) var history: [Conversation] = []
     private(set) var conversation = Conversation(createdAt: .now)
     private(set) var failedTranslations: Set<TranslationKey> = []
     private(set) var notice: String?
@@ -21,10 +24,13 @@ final class AppModel {
     @ObservationIgnored private var saveLoop: Task<Void, Never>?
 
     private static let seatLanguagesKey = "seatLanguages"
+    private static let settingsKey = "settings"
 
     init() {
         seatLanguages = UserDefaults.standard.data(forKey: Self.seatLanguagesKey)
             .flatMap { try? JSONDecoder().decode(SeatLanguages.self, from: $0) } ?? .initial
+        settings = UserDefaults.standard.data(forKey: Self.settingsKey)
+            .flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) } ?? AppSettings()
         listener.onUtterance = { [weak self] hypothesis in self?.heard(hypothesis) }
         listener.onError = { [weak self] message in self?.notice = message }
         readiness.onBecameReady = { [weak self] in self?.readinessChanged() }
@@ -34,6 +40,7 @@ final class AppModel {
         do {
             let store = try ConversationStore.open()
             self.store = store
+            try await store.purge(settings.retention, now: .now)
             if let restored = try await store.mostRecent() {
                 conversation = restored
             }
@@ -88,7 +95,10 @@ final class AppModel {
     }
 
     func becameActive() {
-        Task { await readiness.refresh(for: seatLanguages.all) }
+        Task {
+            await readiness.refresh(for: seatLanguages.all)
+            await purgeExpired()
+        }
     }
 
     func enteredBackground() {
@@ -136,7 +146,71 @@ final class AppModel {
         AccessibilityNotification.Announcement(result.text).post()
     }
 
+    // MARK: Settings
+
+    func setSameDirection(_ sameDirection: Bool) {
+        settings.sameDirection = sameDirection
+        saveSettings()
+    }
+
+    func setRetention(_ retention: Retention) {
+        settings.retention = retention
+        saveSettings()
+        Task { await purgeExpired() }
+    }
+
+    private func saveSettings() {
+        if let data = try? JSONEncoder().encode(settings) {
+            UserDefaults.standard.set(data, forKey: Self.settingsKey)
+        }
+    }
+
+    // MARK: History
+
+    func loadHistory() async {
+        guard let store else { return }
+        await flushSaves()
+        do {
+            history = try await store.all()
+        } catch {
+            notice = "Couldn't read saved conversations: \(error.localizedDescription)"
+        }
+    }
+
+    func deleteFromHistory(_ id: UUID) async {
+        if id == conversation.id {
+            await clearConversation()
+        } else {
+            try? await store?.delete(id)
+        }
+        history.removeAll { $0.id == id }
+    }
+
+    /// Deletes conversations past the retention period, including the one on screen if it has gone stale.
+    private func purgeExpired() async {
+        guard let store else { return }
+        await flushSaves()
+        do {
+            let deleted = Set(try await store.purge(settings.retention, now: .now))
+            history.removeAll { deleted.contains($0.id) }
+            if deleted.contains(conversation.id) {
+                conversation = Conversation(createdAt: .now)
+                failedTranslations.removeAll()
+            }
+        } catch {
+            notice = "Couldn't apply auto-delete: \(error.localizedDescription)"
+        }
+    }
+
     // MARK: Persistence
+
+    /// Starts a fresh conversation; the current one stays in history.
+    func startNewConversation() async {
+        await flushSaves()
+        conversation = Conversation(createdAt: .now)
+        failedTranslations.removeAll()
+        notice = nil
+    }
 
     /// Wipes the current conversation from the screen and deletes its encrypted file.
     func clearConversation() async {
@@ -162,6 +236,11 @@ final class AppModel {
         } catch {
             notice = "Couldn't erase conversations: \(error.localizedDescription)"
         }
+    }
+
+    /// Waits until the newest snapshot is on disk.
+    private func flushSaves() async {
+        await saveLoop?.value
     }
 
     /// Drops any queued snapshot and waits for a write already running, so nothing is re-saved after a delete.

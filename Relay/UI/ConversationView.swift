@@ -1,17 +1,20 @@
 import RelayCore
 import SwiftUI
 
-/// The split screen: the far seat is drawn upside down so the person across the table reads it.
-/// One mic orb in the middle starts and stops open-mic listening for both.
+/// The split screen: the far seat is drawn upside down so the person across the table reads it,
+/// unless both people sit on the same side (`sameDirection`). One mic orb in the middle starts and
+/// stops open-mic listening for both.
 struct ConversationView: View {
-    let onOpenSetup: () -> Void
+    let onOpenSettings: () -> Void
     @Environment(AppModel.self) private var model
-    @State private var confirmingClear = false
+    @State private var confirmingReset = false
+    @State private var showingHistory = false
 
     var body: some View {
         VStack(spacing: 0) {
             SeatPanel(seat: .far)
-                .rotationEffect(.degrees(180))
+                .rotationEffect(.degrees(model.settings.sameDirection ? 0 : 180))
+                .animation(Theme.Motion.settle, value: model.settings.sameDirection)
             controlBar
             SeatPanel(seat: .near)
         }
@@ -19,20 +22,27 @@ struct ConversationView: View {
     }
 
     private var controlBar: some View {
-        HStack {
-            iconButton("arrow.counterclockwise", label: "Clear conversation") { confirmingClear = true }
+        HStack(spacing: Theme.Spacing.s) {
+            iconButton("arrow.counterclockwise", label: "New or clear conversation") { confirmingReset = true }
                 .disabled(model.conversation.utterances.isEmpty)
-                .confirmationDialog("Clear this conversation?", isPresented: $confirmingClear, titleVisibility: .visible) {
-                    Button("Clear", role: .destructive) { Task { await model.clearConversation() } }
+                .confirmationDialog("Start over?", isPresented: $confirmingReset, titleVisibility: .visible) {
+                    Button("New conversation") { Task { await model.startNewConversation() } }
+                    Button("Delete this conversation", role: .destructive) { Task { await model.clearConversation() } }
                 } message: {
-                    Text("It's removed from this phone and can't be recovered.")
+                    Text("A new conversation keeps this one in History. Deleting removes it from this phone for good.")
                 }
+            iconButton("clock.arrow.circlepath", label: "History") { showingHistory = true }
             Spacer()
+            iconButton("gearshape", label: "Settings", action: onOpenSettings)
+        }
+        .overlay {
             MicOrb(state: model.listener.state, enabled: model.canListen, languages: model.seatLanguages.all) {
                 model.toggleListening()
             }
-            Spacer()
-            iconButton("gearshape", label: "Offline setup", action: onOpenSetup)
+        }
+        .sheet(isPresented: $showingHistory) {
+            HistoryView { showingHistory = false }
+                .environment(model)
         }
         .padding(.horizontal, Theme.Spacing.xl)
         .padding(.vertical, Theme.Spacing.xs)

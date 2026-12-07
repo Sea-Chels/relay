@@ -2,8 +2,9 @@ import RelayCore
 import SwiftUI
 @preconcurrency import Translation
 
-/// One-time setup: permission plus every speech model and translation pack, with a clear "ready offline" state.
-/// Downloads belong to `ReadinessModel`, so closing this sheet never stops them.
+/// Settings: one-time offline setup (permission plus every model and pack, with a clear "ready offline"
+/// state), layout, and how long conversations are kept. Downloads belong to `ReadinessModel`, so closing
+/// this sheet never stops them.
 struct SetupView: View {
     let onClose: () -> Void
     @Environment(AppModel.self) private var model
@@ -29,6 +30,8 @@ struct SetupView: View {
                     Text("Downloads need an internet connection once and keep going if you close this screen. After that, listening, translating, and saved conversations all stay on this phone.")
                         .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Palette.muted)
+                    layoutCard
+                    historyCard
                     Button("Erase all saved conversations", role: .destructive) { confirmingErase = true }
                         .font(Theme.Typography.status)
                         .frame(minHeight: Theme.Size.minTouchTarget)
@@ -36,7 +39,7 @@ struct SetupView: View {
                 .padding(Theme.Spacing.l)
             }
             .background(Theme.Palette.canvas.ignoresSafeArea())
-            .navigationTitle("Offline setup")
+            .navigationTitle("Settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Close", action: onClose)
@@ -71,6 +74,39 @@ struct SetupView: View {
         }
         .card()
         .accessibilityElement(children: .combine)
+    }
+
+    private var layoutCard: some View {
+        Toggle(isOn: Binding(get: { model.settings.sameDirection }, set: { model.setSameDirection($0) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Both sides face the same way").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
+                Text("For sitting side by side. Off flips the top half for someone across the table.")
+                    .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
+            }
+        }
+        .tint(Theme.Palette.indigo)
+        .frame(minHeight: Theme.Size.minTouchTarget)
+        .card()
+    }
+
+    private var historyCard: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Auto-delete conversations").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
+                Text("Counted from each conversation's last message.")
+                    .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            Picker("Auto-delete conversations", selection: Binding(get: { model.settings.retention }, set: { model.setRetention($0) })) {
+                ForEach(Retention.allCases) { retention in
+                    Text(retention == .forever ? retention.label : "After \(retention.label)").tag(retention)
+                }
+            }
+            .labelsHidden()
+            .tint(Theme.Palette.indigo)
+        }
+        .frame(minHeight: Theme.Size.minTouchTarget)
+        .card()
     }
 
     private var requirementsCard: some View {

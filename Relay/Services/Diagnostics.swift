@@ -4,4 +4,5 @@ import os
 enum Diagnostics {
     static let audio = Logger(subsystem: "com.seachels.relay", category: "audio")
     static let speech = Logger(subsystem: "com.seachels.relay", category: "speech")
+    static let storage = Logger(subsystem: "com.seachels.relay", category: "storage")
 }
