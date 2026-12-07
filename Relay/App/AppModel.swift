@@ -138,22 +138,36 @@ final class AppModel {
 
     // MARK: Persistence
 
-    func startNewConversation() {
+    /// Wipes the current conversation from the screen and deletes its encrypted file.
+    func clearConversation() async {
+        let cleared = conversation.id
+        await finishSaving()
         conversation = Conversation(createdAt: .now)
         failedTranslations.removeAll()
         notice = nil
+        do {
+            try await store?.delete(cleared)
+        } catch {
+            notice = "Couldn't delete the saved conversation: \(error.localizedDescription)"
+        }
     }
 
     func eraseAllConversations() async {
-        pendingSave = nil
-        await saveLoop?.value
+        await finishSaving()
         do {
             try ConversationStore.eraseAll()
             store = try ConversationStore.open()
-            startNewConversation()
+            conversation = Conversation(createdAt: .now)
+            failedTranslations.removeAll()
         } catch {
             notice = "Couldn't erase conversations: \(error.localizedDescription)"
         }
+    }
+
+    /// Drops any queued snapshot and waits for a write already running, so nothing is re-saved after a delete.
+    private func finishSaving() async {
+        pendingSave = nil
+        await saveLoop?.value
     }
 
     /// Saves the newest snapshot; snapshots made while a write is running collapse into one follow-up write.

@@ -6,6 +6,7 @@ import SwiftUI
 struct ConversationView: View {
     let onOpenSetup: () -> Void
     @Environment(AppModel.self) private var model
+    @State private var confirmingClear = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,7 +20,13 @@ struct ConversationView: View {
 
     private var controlBar: some View {
         HStack {
-            iconButton("square.and.pencil", label: "New conversation") { model.startNewConversation() }
+            iconButton("arrow.counterclockwise", label: "Clear conversation") { confirmingClear = true }
+                .disabled(model.conversation.utterances.isEmpty)
+                .confirmationDialog("Clear this conversation?", isPresented: $confirmingClear, titleVisibility: .visible) {
+                    Button("Clear", role: .destructive) { Task { await model.clearConversation() } }
+                } message: {
+                    Text("It's removed from this phone and can't be recovered.")
+                }
             Spacer()
             MicOrb(state: model.listener.state, enabled: model.canListen) { model.toggleListening() }
             Spacer()

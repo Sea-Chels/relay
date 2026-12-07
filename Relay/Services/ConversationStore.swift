@@ -39,6 +39,12 @@ actor ConversationStore {
         try sealed.write(to: fileURL(for: conversation.id), options: [.atomic, .completeFileProtection])
     }
 
+    func delete(_ id: UUID) throws {
+        let url = fileURL(for: id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try FileManager.default.removeItem(at: url)
+    }
+
     func mostRecent() throws -> Conversation? {
         let files = try FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
