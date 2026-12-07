@@ -21,8 +21,9 @@ final class ReadinessModel {
     @ObservationIgnored private var inProgress: Set<Requirement> = []
     @ObservationIgnored private var translationQueue: [Requirement] = []
     @ObservationIgnored private var promptedTranslation: Requirement?
-    /// Counts refreshes started, so one that finishes after a newer one began is thrown away.
+    /// Counts refreshes started: one that finishes after a newer one began is thrown away.
     @ObservationIgnored private var refreshes = 0
+    @ObservationIgnored private var newestRefresh: Task<Void, Never>?
 
     private static let progressPollInterval: Duration = .milliseconds(500)
     private static let translationPollInterval: Duration = .seconds(2)
@@ -31,11 +32,28 @@ final class ReadinessModel {
     /// was back within about five seconds of an install in testing.
     private static let translationRechecks: [Duration] = [.seconds(1), .seconds(2), .seconds(4)]
 
-    /// Checks run side by side: a pack that reads as missing takes seconds of rechecks to believe.
+    /// Returns once the report reflects the newest refresh, even if a later call superseded this one,
+    /// so callers always read a current report. Checks run side by side: a pack that reads as missing
+    /// takes seconds of rechecks to believe.
     func refresh(for languages: [LanguageID]) async {
+        self.languages = languages
         refreshes += 1
         let generation = refreshes
-        self.languages = languages
+        let task = Task {
+            let next = await check(languages)
+            guard generation == refreshes else { return }
+            report = next
+        }
+        newestRefresh = task
+        var awaited = task
+        await task.value
+        while let newest = newestRefresh, newest != awaited {
+            awaited = newest
+            await newest.value
+        }
+    }
+
+    private func check(_ languages: [LanguageID]) async -> ReadinessReport {
         let requirements = Requirement.all(for: languages)
         let checked = await withTaskGroup(of: (Requirement, RequirementStatus).self) { group in
             for requirement in requirements where !inProgress.contains(requirement) {
@@ -45,12 +63,11 @@ final class ReadinessModel {
             for await (requirement, status) in group { checked[requirement] = status }
             return checked
         }
-        guard generation == refreshes else { return }
         var next = ReadinessReport(requirements: requirements)
         for requirement in requirements {
             next.set(checked[requirement] ?? report.status(of: requirement), for: requirement)
         }
-        report = next
+        return next
     }
 
     func isReady(_ language: LanguageID) -> Bool {
