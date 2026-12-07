@@ -27,6 +27,13 @@ final class PeerLink: NSObject {
         case notFound
         /// The host's owner didn't let this phone in.
         case declined
+
+        var notice: String {
+            switch self {
+            case .notFound: "Couldn't find a conversation with that code nearby."
+            case .declined: "The host didn't let you in."
+            }
+        }
     }
 
     private(set) var role: Role = .alone

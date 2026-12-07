@@ -43,12 +43,7 @@ final class AppModel {
             self?.relisten()
         }
         link.onGuestLeft = { [weak self] in self?.relisten() }
-        link.onJoinFailed = { [weak self] failure in
-            self?.notice = switch failure {
-            case .notFound: "Couldn't find a conversation with that code nearby."
-            case .declined: "The host didn't let you in."
-            }
-        }
+        link.onJoinFailed = { [weak self] failure in self?.notice = failure.notice }
         link.onJoinRequest = { person in
             Announcer.say("\(person.name) wants to join")
         }
@@ -62,10 +57,7 @@ final class AppModel {
     }
 
     func launch() async {
-        // Automatic speaker tags were removed; delete their downloaded model from phones that had it.
-        ModelStorage.removeRetired(folderName: "SpeakerModel")
-        // The language-detection model now ships in the app; delete the copy older builds downloaded.
-        ModelStorage.removeRetired(folderName: "SpokenLanguageModel")
+        ModelStorage.removeRetiredModels()
         do {
             let store = try ConversationStore.open()
             self.store = store
@@ -369,10 +361,7 @@ final class AppModel {
         if on { settings.readAloud.insert(seat) } else { settings.readAloud.remove(seat) }
         saveSettings()
         listener.cancelsEcho = !settings.readAloud.isEmpty
-        let language = seatLanguages[seat]
-        if on, Speaker.voice(for: language) == nil {
-            notice = "This iPhone has no \(language.info.englishName) voice. Add one in Settings → Accessibility → Spoken Content → Voices."
-        }
+        if on, let missing = Speaker.missingVoiceNotice(for: seatLanguages[seat]) { notice = missing }
     }
 
     func setRetention(_ retention: Retention) {

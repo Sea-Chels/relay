@@ -27,6 +27,12 @@ final class Speaker: NSObject {
         synthesizer.delegate = self
     }
 
+    /// What to tell someone turning read-aloud on for a language this iPhone has no voice for; nil when it has one.
+    static func missingVoiceNotice(for language: LanguageID) -> String? {
+        guard voice(for: language) == nil else { return nil }
+        return "This iPhone has no \(language.info.englishName) voice. Add one in Settings → Accessibility → Spoken Content → Voices."
+    }
+
     /// The best-sounding installed voice for the language; nil when the phone has none.
     static func voice(for language: LanguageID) -> AVSpeechSynthesisVoice? {
         let locale = language.info.speechLocaleID
