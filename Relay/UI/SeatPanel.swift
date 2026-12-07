@@ -14,7 +14,7 @@ struct SeatPanel: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
-            LanguageChips(seat: seat, selection: language) { model.setLanguage($0, for: seat) }
+            LanguagePicker(seat: seat, selection: language) { model.setLanguage($0, for: seat) }
             DownloadBanner(language: language)
             transcript
             if seat == .near, let notice = model.notice {
@@ -107,38 +107,38 @@ private struct HearingIndicator: View {
     }
 }
 
-private struct LanguageChips: View {
+/// The seat's language as a dropdown: the selected language in the seat's colour, every option in its own script.
+private struct LanguagePicker: View {
     let seat: Seat
     let selection: LanguageID
     let onSelect: (LanguageID) -> Void
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Theme.Spacing.s) {
+        Menu {
+            Picker(seat == .near ? "Your language" : "Other person's language", selection: Binding(
+                get: { selection }, set: { onSelect($0) }
+            )) {
                 ForEach(LanguageID.allCases) { option in
-                    let selected = option == selection
-                    Button {
-                        onSelect(option)
-                    } label: {
-                        Text(option.info.nativeName)
-                            .font(Theme.Typography.chip)
-                            .foregroundStyle(selected ? .white : Theme.Palette.ink)
-                            .padding(.horizontal, Theme.Spacing.l)
-                            .frame(minHeight: Theme.Size.minTouchTarget)
-                            .background(
-                                selected ? AnyShapeStyle(Theme.accent(seat)) : AnyShapeStyle(Theme.Palette.card),
-                                in: Capsule()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(option.info.englishName)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    Text(option.info.nativeName == option.info.englishName
+                         ? option.info.nativeName : "\(option.info.nativeName) · \(option.info.englishName)")
+                        .tag(option)
                 }
             }
+        } label: {
+            HStack(spacing: Theme.Spacing.s) {
+                Text(selection.info.nativeName)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+            }
+            .font(Theme.Typography.chip)
+            .foregroundStyle(.white)
+            .padding(.horizontal, Theme.Spacing.l)
+            .frame(minHeight: Theme.Size.minTouchTarget)
+            .background(Theme.accent(seat), in: Capsule())
         }
-        .scrollIndicators(.hidden)
-        .accessibilityElement(children: .contain)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityLabel(seat == .near ? "Your language" : "Other person's language")
+        .accessibilityValue(selection.info.englishName)
     }
 }
 
