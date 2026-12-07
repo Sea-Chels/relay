@@ -137,11 +137,17 @@ OK. Each step's status is kept up to date here.
   refused ordinary sentences, so it uses Apple's setting for transforming the user's own text. Polishing
   only goes into Korean. Details in `docs/benchmarks/korean-honorific-levels.md`.
 
-### 3.3 Flag shaky messages. Status: not started
+### 3.3 Flag shaky messages. Status: done (phone check pending)
 - When recognition confidence is low, the message gets a subtle "may be misheard" marker and an easy path
   to 2.3's correction.
 - The confidence cut-off is a tested rule in RelayCore. (This also settles the old open question about the
   "may be incomplete" flag.)
+- **As built:** a message is marked when the recognizer's mean confidence is under 0.85 (`Misheard`).
+  Calibrated on 260 Mac clips, clean and noisy: 88% of flagged messages were really misheard, 64% of
+  misheard ones were flagged, and no clean, correctly heard clip was. Confident mistakes (names heard as
+  ordinary words) aren't caught; 3.1's word list covers names. Only the phone that heard a message marks
+  it, and on a message it may correct, the marker opens Edit. There was no separate "may be incomplete"
+  flag in the code to settle. Details in `docs/benchmarks/misheard-messages.md`.
 
 ## Phase 4: Groups
 

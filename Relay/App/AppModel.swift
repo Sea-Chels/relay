@@ -192,7 +192,7 @@ final class AppModel {
         conversation.append(Utterance(
             id: shared.id, seat: seatLanguages.seat(for: hypothesis.language) ?? .near,
             sourceLanguage: hypothesis.language, sourceText: hypothesis.text, spokenAt: heard.end,
-            speakerName: shared.speakerName
+            speakerName: shared.speakerName, confidence: hypothesis.confidence
         ))
         if link.isLinked {
             link.send(.utterance(shared))

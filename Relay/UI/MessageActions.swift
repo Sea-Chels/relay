@@ -4,7 +4,13 @@ import SwiftUI
 /// Edits messages whose seat is in `seats` (see `Correction.editableSeats`).
 struct MessageEditor {
     let seats: Set<Seat>
-    let edit: (UUID) -> Void
+    let open: (UUID) -> Void
+
+    /// Opens the message for editing; nil when this phone may not correct it.
+    func edit(_ id: UUID, seat: Seat) -> (() -> Void)? {
+        guard seats.contains(seat) else { return nil }
+        return { open(id) }
+    }
 }
 
 extension EnvironmentValues {
@@ -28,12 +34,7 @@ struct MessageActions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .modifier(ShowMenu(show: showMessage.map { show in { show(id) } }))
-            .modifier(EditMenu(edit: edit, copyText: copyText))
-    }
-
-    private var edit: (() -> Void)? {
-        guard let editor, editor.seats.contains(seat) else { return nil }
-        return { [id] in editor.edit(id) }
+            .modifier(EditMenu(edit: editor?.edit(id, seat: seat), copyText: copyText))
     }
 }
 

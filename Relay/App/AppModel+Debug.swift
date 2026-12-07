@@ -10,6 +10,8 @@ extension AppModel {
     /// `-debugJoin CODE` joins it. `-debugSay TEXT` adds TEXT as this phone's message (once linked, when
     /// joining), because the simulator can't recognize speech. `-debugCorrect TEXT` then corrects it to
     /// TEXT at once, while its first translation is still running, and logs what the message ended with.
+    /// `-debugConfidence VALUE` gives that message the recognizer confidence VALUE (0...1), to show the
+    /// "may be misheard" marker.
     /// `-debugKoreanLevel LEVEL` (formal, polite or casual) sets the Korean speech level first, and after
     /// `-debugSay` logs which engine made the Korean translation and the level each sentence ended in.
     ///
@@ -89,7 +91,9 @@ extension AppModel {
         if let text = value(after: "-debugSay") {
             let end = Date.now
             heard(ListeningController.Heard(
-                hypothesis: Hypothesis(language: seatLanguages.near, text: text, confidence: nil),
+                hypothesis: Hypothesis(
+                    language: seatLanguages.near, text: text, confidence: value(after: "-debugConfidence").flatMap(Double.init)
+                ),
                 start: end.addingTimeInterval(-2), end: end, level: -25
             ))
             await flushSaves()

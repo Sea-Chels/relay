@@ -215,6 +215,9 @@ private struct LineBubble: View {
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Palette.muted)
             }
+            if line.mayBeMisheard {
+                MisheardMarker(id: line.id, seat: line.seat, text: prompts.mayBeMisheard)
+            }
         }
         .bubble(isOwn: isOwn, accent: Theme.accent(line.seat))
         .padding(isOwn ? .leading : .trailing, Theme.Spacing.xl * 2)
