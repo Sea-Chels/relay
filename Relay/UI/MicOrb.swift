@@ -27,7 +27,7 @@ struct MicOrb: View {
     private var isUsable: Bool { enabled || isOn }
     private var gradient: LinearGradient {
         LinearGradient(
-            colors: [Theme.Palette.indigo, Theme.Palette.coral], startPoint: .bottomLeading, endPoint: .topTrailing
+            colors: [Theme.Palette.primary, Theme.Palette.partner], startPoint: .bottomLeading, endPoint: .topTrailing
         )
     }
 
@@ -86,7 +86,7 @@ struct MicOrb: View {
                 .shadow(color: Theme.Palette.ink.opacity(Theme.Opacity.hairline), radius: Theme.Spacing.s, y: 2)
             Image(systemName: icon)
                 .font(Theme.Icon.control)
-                .foregroundStyle(isOn ? .white : Theme.Palette.ink)
+                .foregroundStyle(isOn ? Theme.Palette.onAccent : Theme.Palette.ink)
                 .contentTransition(.symbolEffect(.replace))
         }
         .frame(width: Theme.Size.micGlow, height: Theme.Size.micGlow)

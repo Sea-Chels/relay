@@ -16,6 +16,9 @@ extension AppModel {
     /// `-debugKoreanLevel LEVEL` (formal, polite or casual) sets the Korean speech level first, and after
     /// `-debugSay` logs which engine made the Korean translation and the level each sentence ended in.
     ///
+    /// `-debugColorTheme THEME` (dusk, harbor, meadow or highContrast) switches the color theme two
+    /// seconds after launch, to check every screen redraws in place.
+    ///
     /// App lock: `-debugSetPin CODE` and `-debugSetEraseCode CODE` set them and lock the app;
     /// `-debugGuess CODE` (repeatable) enters a code on the lock screen and logs the answer.
     ///
@@ -87,6 +90,12 @@ extension AppModel {
             }
             guard link.isLinked else { return }
             try? await Task.sleep(for: .seconds(1))
+        }
+        if let theme = value(after: "-debugColorTheme").flatMap(ColorTheme.init(rawValue:)) {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                settingsStore.setColorTheme(theme)
+            }
         }
         if let level = value(after: "-debugKoreanLevel").flatMap(HonorificLevel.init(rawValue:)) {
             setKoreanLevel(level)

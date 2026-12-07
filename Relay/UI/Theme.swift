@@ -30,6 +30,8 @@ enum Theme {
         static let progressRing: CGFloat = 26
         static let ringLine: CGFloat = 3
         static let hearingDot: CGFloat = 6
+        /// A color theme's preview in Settings.
+        static let swatch: CGFloat = minTouchTarget
         static let joinCode: CGFloat = 200
         static let scanner: CGFloat = 260
         static let pinField: CGFloat = 220
@@ -48,7 +50,7 @@ enum Theme {
 
     enum Opacity {
         /// A color laid over a surface as a light wash.
-        static let tint = 0.16
+        static let tint = ThemeColors.tint
         static let ownBubble = tint
         static let secondaryText = 0.65
         static let glow = 0.35
@@ -56,23 +58,29 @@ enum Theme {
         static let hairline = 0.08
     }
 
+    /// The chosen `ColorTheme`'s colors. Each resolves against the view's traits, so a theme or
+    /// light/dark change redraws every screen (see `ColorThemeTrait`).
     enum Palette {
         /// Near seat: the phone's owner.
-        static let indigo = dynamic(light: 0x4F5BD5, dark: 0x8E97FF)
+        static let primary = role(\.primary)
         /// Far seat: the person across the table.
-        static let coral = dynamic(light: 0xE0674F, dark: 0xFF8E78)
-        static let canvas = dynamic(light: 0xF6F3EE, dark: 0x111214)
-        static let card = dynamic(light: 0xFFFFFF, dark: 0x1C1D21)
-        static let ink = dynamic(light: 0x1D1C1A, dark: 0xF2F0EC)
-        static let muted = dynamic(light: 0x7A766F, dark: 0x9A979F)
-        static let success = dynamic(light: 0x2E9E6A, dark: 0x5BD69B)
-        static let warning = dynamic(light: 0xD98A1C, dark: 0xF4B550)
-        static let danger = dynamic(light: 0xC8423A, dark: 0xFF7A70)
-        /// Behind a QR code in both themes: scanners need dark modules on light.
+        static let partner = role(\.partner)
+        /// Text and symbols on a filled `primary` or `partner`.
+        static let onAccent = role(\.onAccent)
+        static let canvas = role(\.canvas)
+        static let card = role(\.card)
+        static let ink = role(\.ink)
+        static let muted = role(\.muted)
+        static let success = role(\.success)
+        static let warning = role(\.warning)
+        static let danger = role(\.danger)
+        /// Behind a QR code in every theme: scanners need dark modules on light.
         static let scanLight = Color.white
 
-        private static func dynamic(light: UInt32, dark: UInt32) -> Color {
-            Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+        private static func role(_ role: any KeyPath<ThemeColors, Shade> & Sendable) -> Color {
+            Color(UIColor { traits in
+                UIColor(traits[ColorThemeTrait.self].colors[keyPath: role].value(dark: traits.userInterfaceStyle == .dark))
+            })
         }
     }
 
@@ -111,18 +119,50 @@ enum Theme {
 
     static func accent(_ seat: Seat) -> Color {
         switch seat {
-        case .near: Palette.indigo
-        case .far: Palette.coral
+        case .near: Palette.primary
+        case .far: Palette.partner
         }
     }
 }
 
 private extension UIColor {
-    convenience init(hex: UInt32) {
-        self.init(
-            red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255, alpha: 1
-        )
+    convenience init(_ rgb: RGB) {
+        let (red, green, blue) = rgb.channels
+        self.init(red: red, green: green, blue: blue, alpha: 1)
+    }
+}
+
+/// The chosen `ColorTheme`, as a UIKit trait so dynamic colors can read it while resolving. Bridged to
+/// SwiftUI's `colorTheme` environment value, so a view can preview another theme.
+struct ColorThemeTrait: UITraitDefinition {
+    static let defaultValue = ColorTheme.standard
+    static let affectsColorAppearance = true
+
+    /// Set on every window scene, not as a SwiftUI environment value: sheets are presented by UIKit and
+    /// take their traits from the scene, so an environment value set at the root never reached them.
+    @MainActor static func apply(_ theme: ColorTheme) {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.traitOverrides[ColorThemeTrait.self] = theme
+        }
+    }
+}
+
+private struct ColorThemeKey: EnvironmentKey, UITraitBridgedEnvironmentKey {
+    static let defaultValue = ColorTheme.standard
+
+    static func read(from traitCollection: UITraitCollection) -> ColorTheme {
+        traitCollection[ColorThemeTrait.self]
+    }
+
+    static func write(to mutableTraits: inout any UIMutableTraits, value: ColorTheme) {
+        mutableTraits[ColorThemeTrait.self] = value
+    }
+}
+
+extension EnvironmentValues {
+    var colorTheme: ColorTheme {
+        get { self[ColorThemeKey.self] }
+        set { self[ColorThemeKey.self] = newValue }
     }
 }
 

@@ -78,6 +78,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var listenFor: [String] = []
     /// How Korean translations address the listener.
     public var koreanLevel = HonorificLevel.standard
+    public var colorTheme = ColorTheme.standard
 
     public static let maximumNameLength = 30
 
@@ -96,7 +97,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case layout, retention, name, readAloud, listenFor, koreanLevel
+        case layout, retention, name, readAloud, listenFor, koreanLevel, colorTheme
         /// Earlier versions stored a single "same direction" switch.
         case sameDirection
     }
@@ -112,6 +113,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         name = Self.cleanName((try? container.decodeIfPresent(String.self, forKey: .name)) ?? "")
         readAloud = (try? container.decodeIfPresent(Set<Seat>.self, forKey: .readAloud)) ?? []
         koreanLevel = (try? container.decodeIfPresent(HonorificLevel.self, forKey: .koreanLevel)) ?? .standard
+        colorTheme = (try? container.decodeIfPresent(ColorTheme.self, forKey: .colorTheme)) ?? .standard
         listenFor = WordList.clean(((try? container.decodeIfPresent([String].self, forKey: .listenFor)) ?? []).joined(separator: "\n"))
     }
 
@@ -123,5 +125,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
         try container.encode(readAloud, forKey: .readAloud)
         try container.encode(listenFor, forKey: .listenFor)
         try container.encode(koreanLevel, forKey: .koreanLevel)
+        try container.encode(colorTheme, forKey: .colorTheme)
     }
 }

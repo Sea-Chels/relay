@@ -78,7 +78,7 @@ struct ShareView: View {
                 .background(Theme.Palette.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.field))
             Button("Continue", action: saveName)
                 .buttonStyle(.borderedProminent)
-                .tint(Theme.Palette.indigo)
+                .tint(Theme.Palette.primary)
                 .disabled(AppSettings.cleanName(nameDraft).isEmpty)
         }
         .card()
@@ -99,7 +99,7 @@ struct ShareView: View {
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.minTouchTarget)
             }
             .buttonStyle(.borderedProminent)
-            .tint(Theme.Palette.indigo)
+            .tint(Theme.Palette.primary)
             Button {
                 enteringCode = true
             } label: {
@@ -172,7 +172,7 @@ struct ShareView: View {
                 Spacer()
                 Button("Join", action: joinTyped)
                     .buttonStyle(.borderedProminent)
-                    .tint(Theme.Palette.indigo)
+                    .tint(Theme.Palette.primary)
                     .disabled(JoinCode.parse(typedCode) == nil)
             }
             .touchTarget()
@@ -269,7 +269,7 @@ struct JoinRequestRow: View {
                 Spacer()
                 Button("Allow") { model.link.allow(person.phone) }
                     .buttonStyle(.borderedProminent)
-                    .tint(Theme.Palette.indigo)
+                    .tint(Theme.Palette.primary)
             }
             .touchTarget()
         }

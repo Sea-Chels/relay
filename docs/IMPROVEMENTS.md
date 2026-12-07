@@ -180,10 +180,26 @@ OK. Each step's status is kept up to date here.
 
 ## Phase 5: Looks
 
-### 5.1 Color themes. Status: not started
+### 5.1 Color themes. Status: done
 - A few full palettes plus a high-contrast one, chosen in Settings. They're built on the existing
   `Theme.Palette` tokens, so every screen follows.
 - Every palette's text meets WCAG contrast. A test checks each palette's pairs.
+- **As built:**
+  - Four themes, each light and dark: Dusk (the original), Harbor (teal and rose), Meadow (green and
+    violet), High contrast. Settings → Colors shows a swatch per theme, drawn in its own colors.
+  - The colors live in RelayCore (`ColorTheme`), named by role: primary (near seat), partner (far seat),
+    on-accent, canvas, card, ink, muted, success, warning, danger.
+  - `ColorThemeTests` checks every place a color meets a surface, in both modes: text at 4.5:1 (7:1 for
+    high contrast), including speaker names on their own tinted bubble and text on a filled accent;
+    symbols at 3:1.
+  - The old palette failed it in places, so Dusk shifted: light coral E0674F → AB351E (the biggest
+    visible change: brick rather than coral, since it's also text), indigo 4F5BD5 → 434FD3, muted,
+    warning and danger a little darker; dark muted a little lighter. Dark indigo and coral were too light
+    for white text, so text on a filled accent is now dark in dark mode (`onAccent`).
+  - Switching is live: the theme is a UIKit trait set on the window scene, so sheets follow too (an
+    environment value set at the root didn't reach them). Checked on the simulator: every screen redrew
+    2 s after a switch, with no relaunch.
+- **Later:** the mic-switch chip under the orb works but is small; enlarge it in the design pass.
 
 ### 5.2 Each person's color follows them. Status: not started
 - In a shared conversation, each person's chosen accent color travels with their introduction (`Participant`,

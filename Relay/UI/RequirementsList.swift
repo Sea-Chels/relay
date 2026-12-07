@@ -28,7 +28,7 @@ struct RequirementsList: View {
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.minTouchTarget)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Theme.Palette.indigo)
+                .tint(Theme.Palette.primary)
             }
         }
     }
@@ -61,7 +61,7 @@ private struct RequirementRow: View {
         case .checking:
             ProgressRing(progress: nil, tint: Theme.Palette.muted)
         case .working(let progress):
-            ProgressRing(progress: progress, tint: Theme.Palette.indigo)
+            ProgressRing(progress: progress, tint: Theme.Palette.primary)
         case .ready:
             Image(systemName: "checkmark.circle.fill")
                 .font(Theme.Icon.inline)
@@ -71,7 +71,7 @@ private struct RequirementRow: View {
             Button(requirement == .microphone ? "Allow" : "Get", action: action)
                 .font(Theme.Typography.chip)
                 .buttonStyle(.bordered)
-                .tint(Theme.Palette.indigo)
+                .tint(Theme.Palette.primary)
         case .unavailable:
             Text(requirement == .microphone ? "Allow in Settings" : "Not supported")
                 .font(Theme.Typography.caption)

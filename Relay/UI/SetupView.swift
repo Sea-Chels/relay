@@ -32,6 +32,7 @@ struct SetupView: View {
                     wordsCard
                     if model.seatLanguages.all.contains(.korean) { koreanCard }
                     layoutCard
+                    ThemeCard()
                     historyCard
                     AppLockCard()
                     Button("Erase all saved conversations", role: .destructive) { confirmingErase = true }
@@ -161,7 +162,7 @@ struct SetupView: View {
                 }
             }
             .labelsHidden()
-            .tint(Theme.Palette.indigo)
+            .tint(Theme.Palette.primary)
         }
         .touchTarget()
         .card()

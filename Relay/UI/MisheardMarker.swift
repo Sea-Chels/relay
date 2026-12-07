@@ -30,10 +30,10 @@ struct MisheardMarker: View {
             if fix {
                 Label(prompts.fix, systemImage: "pencil")
                     .font(Theme.Typography.chip)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Palette.onAccent)
                     .padding(.horizontal, Theme.Spacing.m)
                     .padding(.vertical, Theme.Spacing.xs)
-                    .background(Theme.Palette.indigo, in: Capsule())
+                    .background(Theme.Palette.primary, in: Capsule())
             }
         }
         .font(Theme.Typography.status)

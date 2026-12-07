@@ -21,7 +21,7 @@ struct RelayApp: App {
             root
                 .environment(model)
                 .fontDesign(.rounded)
-                .tint(Theme.Palette.indigo)
+                .tint(Theme.Palette.primary)
                 .task {
                     await model.launch()
                     // The welcome covers setup on a first launch; a join link opening the app puts sharing first.
@@ -40,6 +40,7 @@ struct RelayApp: App {
                     }
                     #endif
                 }
+                .onChange(of: model.settings.colorTheme, initial: true) { _, theme in ColorThemeTrait.apply(theme) }
                 .onOpenURL(perform: open)
                 .onChange(of: model.lock.isLocked) { _, locked in
                     if !locked { model.settleStartRequest() }

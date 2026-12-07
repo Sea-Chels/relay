@@ -18,7 +18,7 @@ struct AppLockCard: View {
                     Text("Erase all conversations after \(PinLock.failureLimit) wrong PINs")
                         .font(Theme.Typography.status)
                 }
-                .tint(Theme.Palette.indigo)
+                .tint(Theme.Palette.primary)
                 if lock.state.eraseCode == nil {
                     Button("Set an erase code") { purpose = .eraseCode }
                         .touchTarget()

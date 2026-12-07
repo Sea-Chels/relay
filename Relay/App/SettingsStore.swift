@@ -24,4 +24,8 @@ final class SettingsStore {
     func setLayout(_ layout: ConversationLayout) {
         update { $0.layout = layout }
     }
+
+    func setColorTheme(_ theme: ColorTheme) {
+        update { $0.colorTheme = theme }
+    }
 }

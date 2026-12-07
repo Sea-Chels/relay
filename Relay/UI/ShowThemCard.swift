@@ -22,7 +22,7 @@ struct ShowThemCard: View {
         VStack(spacing: Theme.Spacing.l) {
             Text(language.info.nativeName)
                 .font(Theme.Typography.chip)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.Palette.onAccent)
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.vertical, Theme.Spacing.s)
                 .background(Theme.accent(line.seat.opposite), in: Capsule())

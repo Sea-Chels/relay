@@ -132,7 +132,7 @@ struct LanguagePicker: View {
                     .font(Theme.Icon.disclosure)
             }
             .font(Theme.Typography.chip)
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.Palette.onAccent)
             .padding(.horizontal, Theme.Spacing.l)
             .touchTarget()
             .background(Theme.accent(seat), in: Capsule())

@@ -89,9 +89,9 @@ private struct HistoryRow: View {
                 if isCurrent {
                     Text("Current")
                         .font(Theme.Typography.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.Palette.onAccent)
                         .padding(.horizontal, Theme.Spacing.s)
-                        .background(Theme.Palette.indigo, in: Capsule())
+                        .background(Theme.Palette.primary, in: Capsule())
                 }
             }
             Text(summary)

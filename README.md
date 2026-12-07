@@ -34,6 +34,8 @@ Settings → Korean speech level (shown when Korean is seated): formal (감사�
 
 Settings → Words to listen for: names, places and terms that get misheard. Apple's main recognizer can't take a list, so in English and Spanish Apple's dictation model hears the same audio with the list, and listed words it hears replace the main recognizer's guesses there (see `docs/benchmarks/words-to-listen-for.md`). Kept only on this phone.
 
+Settings → Colors: Dusk (the original indigo and coral), Harbor, Meadow, or High contrast, each in light and dark. Every theme's text meets WCAG AA contrast (4.5:1) on every surface it sits on, and high contrast meets AAA (7:1); `ColorThemeTests` checks each pair.
+
 A message the recognizer was unsure of is marked "May be misheard" (mean confidence under 0.85; see `docs/benchmarks/misheard-messages.md`). On a message this phone may correct, the marker opens Edit.
 
 Long-press a misheard message and choose Edit to fix its words; Relay translates it again. In a shared conversation you can edit only your own messages, and the fix reaches the other phones (each phone checks it came from the phone that heard the message).
@@ -130,6 +132,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   WordList.swift            words to listen for: cleaning the list, taking listed words from dictation
   SpeechGate.swift          the voice detector, or the held mic orb, decides where messages start and end
   MicPress.swift            a tap on the mic orb toggles open mic; a hold talks until let go
+  ColorTheme.swift          the color themes, by role, and WCAG contrast math
 Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
@@ -146,7 +149,8 @@ Relay/
   UI/                       Theme (palette, type, icons, recipes), ConversationView, SeatPanel,
                             SingleChatView, MessageCard, HistoryView, ShareView, SetupView,
                             RequirementsList, WelcomeView, RoundIconButton, MicOrb, ShowThemCard,
-                            MessageActions, EditMessageSheet, LanguageTextView, MisheardMarker, AppLockSettings, LockView
+                            MessageActions, EditMessageSheet, LanguageTextView, MisheardMarker, AppLockSettings, LockView,
+                            ThemeCard
 ```
 
 ## Adding a language

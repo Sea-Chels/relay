@@ -23,7 +23,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 Image(systemName: "character.bubble")
                     .font(Theme.Icon.hero)
-                    .foregroundStyle(Theme.Palette.indigo)
+                    .foregroundStyle(Theme.Palette.primary)
                     .accessibilityHidden(true)
                 Text("Welcome to Relay")
                     .font(Theme.Typography.title)
@@ -96,7 +96,7 @@ struct WelcomeView: View {
         }
         .safeAreaInset(edge: .bottom) {
             action()
-                .tint(Theme.Palette.indigo)
+                .tint(Theme.Palette.primary)
                 .padding(Theme.Spacing.l)
         }
         .background(Theme.Palette.canvas.ignoresSafeArea())
