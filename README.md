@@ -36,32 +36,43 @@ Speech recognition does not run in the Simulator. Test on a real device.
 ## First-time setup
 
 1. **Update Xcode** to 26+ from the Mac App Store.
-2. Generate the project: `xcodegen` (repo root). `Relay.xcodeproj` is generated, so don't commit or hand-edit it; edit `project.yml` and re-run.
-3. **Signing:** create `Config/Local.xcconfig` (git-ignored) with your Team ID:
+2. Fetch the language-detection model into the app: `Scripts/fetch-models.sh` (about 77 MB, pinned versions, every file checked against `Models/checksums.sha256`). Only this Mac contacts Hugging Face; users' phones never do.
+3. Generate the project: `xcodegen` (repo root). `Relay.xcodeproj` is generated, so don't commit or hand-edit it; edit `project.yml` and re-run.
+4. **Signing:** create `Config/Local.xcconfig` (git-ignored) with your Team ID:
    ```
    DEVELOPMENT_TEAM = ABCDE12345
    ```
    Find the ID in Xcode → Settings → Accounts → your team, or at developer.apple.com → Membership.
-4. iPhone: Settings → Privacy & Security → **Developer Mode** on.
-5. Open `Relay.xcodeproj`, choose your iPhone, and press Run.
-6. **While online**, the app opens **Offline setup**. Allow the microphone, then download each speech model and translation pack until the banner says **Ready offline**.
-7. Turn on airplane mode and talk.
+5. iPhone: Settings → Privacy & Security → **Developer Mode** on.
+6. Open `Relay.xcodeproj`, choose your iPhone, and press Run.
+7. **While online**, the app opens **Offline setup**. Allow the microphone, then download each speech model and translation pack until the banner says **Ready offline**.
+8. Turn on airplane mode and talk.
 
 ## Privacy and security
 
 | What | How |
 |---|---|
 | Speech → text | On-device `SpeechAnalyzer`. Audio is never recorded to disk or sent anywhere. |
-| Language detection | Optional on-device Whisper model ([WhisperKit](https://github.com/argmaxinc/WhisperKit), MIT) that tells the seated languages apart by sound and writes out what the speech models drop or only half catch, from a lone "oh" to a sentence heard as one word. Each utterance's audio stays in memory only. |
+| Language detection | On-device Whisper model ([WhisperKit](https://github.com/argmaxinc/WhisperKit), MIT), shipped inside the app, that tells the seated languages apart by sound and writes out what the speech models drop or only half catch, from a lone "oh" to a sentence heard as one word. Each utterance's audio stays in memory only. |
 | Translation | On-device Apple Translation packs. |
 | Microphone | Open only while the mic orb is on (orange dot = listening). Off whenever the app leaves the screen. |
 | Saved conversations | Each file is sealed with **AES-256-GCM** (CryptoKit). The key lives in the Keychain as `WhenUnlockedThisDeviceOnly`: it never syncs to iCloud, never goes into backups, and can't be read while the phone is locked. |
 | Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
 | App switcher | The screen is covered whenever the app isn't frontmost. |
-| Erase | Offline setup → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
-| Shared conversations | Phones connect directly over Wi-Fi or Bluetooth (MultipeerConnectivity, `encryptionPreference = .required`); nothing goes through a server. Nearby devices see only a random ID that changes every launch, never a name. A guest gets in only by presenting the code the host shows, so someone nearby who hasn't seen the screen can't join. Names and messages travel only inside the encrypted session. Each phone keeps its own copy, sealed with its own key and deleted on its own schedule; leaving doesn't erase what others kept. |
+| Erase | Settings → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
+| App PIN (optional) | A 6-digit PIN asked for whenever Relay opens, stored only as a salted PBKDF2 hash (300,000 rounds) in the Keychain, this device only. Waits grow after the fifth wrong guess (30 s up to 15 min), and guesses are checked one at a time. |
+| Kill switches (optional) | **Erase code:** a second PIN that erases every conversation and its key, then opens Relay normally; it works once and then disappears from Settings. **Erase after 10 wrong PINs.** Neither is ever logged. |
+| Keyboards | Only Apple's keyboards work in Relay; third-party keyboards with "full access" could send what's typed to their makers. |
+| Shared conversations | Phones connect directly over Wi-Fi or Bluetooth (MultipeerConnectivity, `encryptionPreference = .required`); nothing goes through a server. Nearby devices see only random IDs that change every launch (instance name, host name, and peer ID; checked with `dns-sd`), never a person's or phone's name, and only while the host's code is on screen. A guest connects only by presenting that code, then waits until the host's owner taps Allow, so even someone who catches the code over the air gets nothing without the host's say-so. Names and messages travel only inside the encrypted session, never in the invitation. Each phone keeps its own copy, sealed with its own key and deleted on its own schedule; leaving doesn't erase what others kept. |
 | Camera | Used only to read the join code; nothing is recorded. |
-| Network | Apple's speech and translation models download through system frameworks. The one network call of the app's own is the optional language-detection download (about 80 MB from Hugging Face `argmaxinc/whisperkit-coreml`), which sends no user data. One third-party package, WhisperKit, which has no analytics or telemetry. |
+| Network | The app makes no network calls of its own. Apple's speech and translation models download through iOS, from Apple. One third-party package, WhisperKit: its only server is Hugging Face, which Relay never lets it reach (the model ships in the app, `download: false`); it has no analytics or telemetry. Verified by loading the bundled model with all networking blocked. |
+
+### What Relay can't protect
+
+- **The other people in a shared conversation.** They have your name and their own copy, and can screenshot or show it to anyone. Leaving doesn't erase their copy.
+- **That Relay is in use nearby.** While a code is showing, nearby devices on the same network can see that someone is running Relay, though not who.
+- **Apple.** The App Store ties the app to your Apple ID, and Apple sees which language packs the phone downloaded. Apple never sees what was said.
+- **An unlocked phone in someone else's hands.** Without the optional PIN, Relay opens for anyone who can open your phone.
 
 ## Project layout
 
@@ -77,6 +88,7 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   SealedCodec.swift         AES-GCM seal/open for anything written to disk
   PeerProtocol.swift        what phones send each other; join codes
   CrossTalk.swift           hides the quieter copy when one voice reaches two phones
+  PinLock.swift             app PIN rules, wrong-guess waits, kill switches
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution
