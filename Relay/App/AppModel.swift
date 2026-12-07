@@ -23,8 +23,7 @@ final class AppModel {
     @ObservationIgnored private let translator = AppleTranslator()
     @ObservationIgnored private var store: ConversationStore?
     @ObservationIgnored private var translationsInFlight: Set<TranslationKey> = []
-    @ObservationIgnored private var pendingSave: Conversation?
-    @ObservationIgnored private var saveLoop: Task<Void, Never>?
+    @ObservationIgnored private let saves = SaveQueue()
     /// The latest language change's follow-up; a newer change cancels it.
     @ObservationIgnored private var languageChange: Task<Void, Never>?
     /// Timing and loudness of recent messages from every phone, for `CrossTalk`. In memory only.
@@ -60,6 +59,7 @@ final class AppModel {
         listener.onError = { [weak self] message in self?.notice = message }
         readiness.onBecameReady = { [weak self] in self?.readinessChanged() }
         lock.onErase = { [weak self] in await self?.eraseEverything() }
+        saves.onError = { [weak self] message in self?.notice = message }
     }
 
     func launch() async {
@@ -465,32 +465,16 @@ final class AppModel {
         heardRecords = []
     }
 
-    /// Waits until the newest snapshot is on disk.
     func flushSaves() async {
-        await saveLoop?.value
+        await saves.flush()
     }
 
-    /// Drops any queued snapshot and waits for a write already running, so nothing is re-saved after a delete.
     private func finishSaving() async {
-        pendingSave = nil
-        await saveLoop?.value
+        await saves.cancelPending()
     }
 
-    /// Saves the newest snapshot; snapshots made while a write is running collapse into one follow-up write.
     private func save() {
-        guard !conversation.utterances.isEmpty else { return }
-        pendingSave = conversation
-        guard saveLoop == nil, let store else { return }
-        saveLoop = Task {
-            while let snapshot = pendingSave {
-                pendingSave = nil
-                do {
-                    try await store.save(snapshot)
-                } catch {
-                    notice = "Couldn't save conversation: \(error.localizedDescription)"
-                }
-            }
-            saveLoop = nil
-        }
+        guard !conversation.utterances.isEmpty, let store else { return }
+        saves.enqueue(conversation, into: store)
     }
 }
