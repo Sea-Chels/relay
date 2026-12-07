@@ -95,11 +95,10 @@ final class ListeningController {
         let sinks = try opened.map {
             UtteranceRouter.Sink(converter: try BufferConverter(from: format, to: $0.audioFormat), input: $0.input)
         }
-        let recorder = try detectorLoad.map { _ in
-            try UtteranceRecorder(
-                from: format, sampleRate: SpokenLanguageDetector.sampleRate, limit: SpokenLanguageDetector.maximumSamples
-            )
-        }
+        // Always recorded: intonation needs it, and Whisper too when installed.
+        let recorder = try UtteranceRecorder(
+            from: format, sampleRate: SpokenLanguageDetector.sampleRate, limit: SpokenLanguageDetector.maximumSamples
+        )
         let router = UtteranceRouter(sinks: sinks, recorder: recorder)
         streams = opened
         self.router = router
@@ -146,6 +145,7 @@ final class ListeningController {
         let run = run
         resolving = Task {
             async let vote = Self.spokenVote(detectorLoad, samples: samples, languages: languages)
+            async let rise = Self.finalRise(of: samples)
             let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in
                 for (stream, end) in work {
                     group.addTask { try? await stream.reading(from: start, through: end) }
@@ -171,12 +171,24 @@ final class ListeningController {
                     .map { "\($0.key.rawValue) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")
                 Diagnostics.speech.info("spoken vote: \(summary)")
             }
-            let winner: Hypothesis? = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
+            let decided: Hypothesis? = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
             case .heard(let hypothesis): hypothesis
             case .wordless(let language):
                 await Self.recoverFiller(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
             case .nothing: nil
             }
+            let finalRise = await rise
+            let winner = decided.map {
+                Hypothesis(
+                    language: $0.language,
+                    text: QuestionMark.punctuate($0.text, language: $0.language, finalRise: finalRise),
+                    confidence: $0.confidence
+                )
+            }
+            Diagnostics.speech.info("""
+                intonation: \(finalRise.map { String(format: "%+.1f semitones", $0) } ?? "unmeasured"), \
+                question mark \(winner?.text != decided?.text ? "added" : "unchanged")
+                """)
             Diagnostics.speech.info("""
                 resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
                 \(Self.milliseconds(since: began)) ms after speech ended
@@ -184,6 +196,11 @@ final class ListeningController {
             guard run == self.run, let winner else { return }
             onUtterance?(winner)
         }
+    }
+
+    @concurrent
+    private static func finalRise(of samples: [Float]) async -> Double? {
+        Intonation.finalRise(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
     }
 
     private static func spokenVote(

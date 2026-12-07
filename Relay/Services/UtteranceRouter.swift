@@ -20,7 +20,7 @@ final class UtteranceRouter: Sendable {
         case speechStarted
         /// `speechSeconds` is talking time only: from detected onset to where the closing quiet began.
         /// `finalizeThrough` holds, per sink in order, the latest time that recognizer has audio for.
-        /// `samples` is the utterance as 16 kHz mono audio, empty when nothing is recording it.
+        /// `samples` is the utterance as 16 kHz mono audio.
         case speechEnded(
             start: TimeInterval, speechSeconds: TimeInterval, finalizeThrough: [TimeInterval], samples: [Float]
         )
@@ -29,7 +29,7 @@ final class UtteranceRouter: Sendable {
     fileprivate struct State {
         var detector = VoiceActivityDetector()
         var sinks: [Sink] = []
-        var recorder: UtteranceRecorder?
+        var recorder: UtteranceRecorder
         var preroll = BufferQueue(limit: UtteranceRouter.prerollSeconds)
         /// Seconds of mic audio seen so far; the timestamp of the next buffer.
         var clock: TimeInterval = 0
@@ -47,7 +47,7 @@ final class UtteranceRouter: Sendable {
     private let emit: AsyncStream<Event>.Continuation
     private let state: Mutex<State>
 
-    init(sinks: [Sink], recorder: UtteranceRecorder?) {
+    init(sinks: [Sink], recorder: UtteranceRecorder) {
         (events, emit) = AsyncStream<Event>.makeStream()
         state = Mutex(State(sinks: sinks, recorder: recorder))
     }
@@ -74,7 +74,7 @@ final class UtteranceRouter: Sendable {
             case .started:
                 // Audio between utterances is skipped, so resampler history from the last one doesn't apply.
                 state.sinks.forEach { $0.converter.reset() }
-                state.recorder?.reset()
+                state.recorder.reset()
                 let preroll = state.preroll.drain()
                 state.utteranceStart = preroll.first?.time ?? time
                 state.speechOnset = time
@@ -91,7 +91,7 @@ final class UtteranceRouter: Sendable {
                 return .speechEnded(
                     start: state.utteranceStart, speechSeconds: speechSeconds,
                     finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
-                    samples: state.recorder?.samples ?? []
+                    samples: state.recorder.samples
                 )
             case nil:
                 if state.detector.isSpeaking {
@@ -117,7 +117,7 @@ final class UtteranceRouter: Sendable {
 
 private extension UtteranceRouter.State {
     mutating func deliver(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
-        recorder?.append(buffer)
+        recorder.append(buffer)
         for index in sinks.indices {
             guard let converted = sinks[index].converter.convert(buffer), converted.format.sampleRate > 0 else {
                 Diagnostics.audio.error("buffer conversion failed (\(buffer.frameLength) frames)")
