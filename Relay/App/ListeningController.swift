@@ -87,6 +87,7 @@ final class ListeningController {
             } catch {
                 for stream in opened { await stream.stop() }
                 guard run == self.run else { return }
+                Diagnostics.speech.error("couldn't start listening: \(String(describing: error), privacy: .public)")
                 await teardown()
                 state = .off
                 onError?("Couldn't start listening: \(error.localizedDescription)")
