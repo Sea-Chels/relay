@@ -223,7 +223,7 @@ final class ListeningController {
             if frame.decibels < loudest + settings.quietDecibels { return "_" }
             return frame.hz.map { String(Int($0.rounded())) } ?? "·"
         }.joined(separator: " ")
-        Diagnostics.speech.debug("pitch curve: \(curve, privacy: .public)")
+        Diagnostics.speech.info("pitch curve: \(curve, privacy: .public)")
     }
     #endif
 
