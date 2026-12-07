@@ -102,8 +102,9 @@ final class ListeningController {
         start(languages: languages)
     }
 
-    /// Starts loading the spoken-language model if the app has it (see `Scripts/fetch-models.sh`) and it isn't loaded yet. Called at launch too,
-    /// because loading takes seconds and competes with the recognizers for the Neural Engine.
+    /// Starts loading the spoken-language model if the app has it (see `Scripts/fetch-models.sh`) and it
+    /// isn't loaded yet. Called at launch too, because loading takes seconds and competes with the
+    /// recognizers for the Neural Engine.
     func prepareDetector() {
         guard detectorLoad == nil, SpokenLanguageDetector.isBundled() else { return }
         detectorLoad = Task {
