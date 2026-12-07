@@ -47,14 +47,13 @@ Speech recognition does not run in the Simulator. Test on a real device.
 |---|---|
 | Speech → text | On-device `SpeechAnalyzer`. Audio is never recorded to disk or sent anywhere. |
 | Language detection | Optional on-device Whisper model ([WhisperKit](https://github.com/argmaxinc/WhisperKit), MIT) that tells the seated languages apart by sound and writes out what the speech models drop or only half catch, from a lone "oh" to a sentence heard as one word. Each utterance's audio stays in memory only. |
-| Speaker tags | Optional on-device [SpeakerKit](https://github.com/argmaxinc/argmax-oss-swift) (MIT) running [pyannote](https://huggingface.co/argmaxinc/speakerkit-coreml) models (CC BY 4.0) that tell voices apart. To do that it keeps the last two minutes of the conversation's speech **in memory only**: never written to disk, logged or sent, and dropped when the conversation ends or the app closes. Saved conversations keep only a speaker number per message. |
 | Translation | On-device Apple Translation packs. |
 | Microphone | Open only while the mic orb is on (orange dot = listening). Off whenever the app leaves the screen. |
 | Saved conversations | Each file is sealed with **AES-256-GCM** (CryptoKit). The key lives in the Keychain as `WhenUnlockedThisDeviceOnly`: it never syncs to iCloud, never goes into backups, and can't be read while the phone is locked. |
 | Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
 | App switcher | The screen is covered whenever the app isn't frontmost. |
 | Erase | Offline setup → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
-| Network | Apple's speech and translation models download through system frameworks. The app's own network calls are the two optional model downloads from Hugging Face (language detection, about 80 MB from `argmaxinc/whisperkit-coreml`; speaker tags, about 11 MB from `argmaxinc/speakerkit-coreml`), which send no user data. One third-party package, Argmax's open-source SDK (WhisperKit and SpeakerKit), which has no analytics or telemetry. |
+| Network | Apple's speech and translation models download through system frameworks. The one network call of the app's own is the optional language-detection download (about 80 MB from Hugging Face `argmaxinc/whisperkit-coreml`), which sends no user data. One third-party package, WhisperKit, which has no analytics or telemetry. |
 
 When guest phones arrive (Phase 4), the peer link will use MultipeerConnectivity with `encryptionPreference = .required`.
 

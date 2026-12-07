@@ -47,10 +47,7 @@ final class ReadinessModel {
             case .microphone: requestMicrophone()
             case .speech(let language): downloadSpeech(language)
             case .translation: queueTranslation(requirement)
-            case .spokenLanguageModel:
-                downloadModel(requirement, named: "Language detection") { try await SpokenLanguageDetector.download(progress: $0) }
-            case .speakerModel:
-                downloadModel(requirement, named: "Speaker tags") { try await SpeakerTagModel.download(progress: $0) }
+            case .spokenLanguageModel: downloadSpokenLanguageModel()
             }
         }
     }
@@ -121,17 +118,14 @@ final class ReadinessModel {
 
     // MARK: Spoken-language model
 
-    /// One of Relay's own optional models, fetched from Hugging Face.
-    private func downloadModel(
-        _ requirement: Requirement, named name: String,
-        _ download: @escaping (@escaping @Sendable (Double) -> Void) async throws -> Void
-    ) {
+    private func downloadSpokenLanguageModel() {
+        let requirement = Requirement.spokenLanguageModel
         guard inProgress.insert(requirement).inserted else { return }
         report.set(.working(progress: 0), for: requirement)
         Task {
             defer { inProgress.remove(requirement) }
             do {
-                try await download { [weak self] fraction in
+                try await SpokenLanguageDetector.download { [weak self] fraction in
                     Task { @MainActor in
                         // Progress can arrive after the download settled; don't let it overwrite the result.
                         guard let self, self.inProgress.contains(requirement) else { return }
@@ -139,7 +133,7 @@ final class ReadinessModel {
                     }
                 }
             } catch {
-                lastError = "\(name) download failed: \(error.localizedDescription)"
+                lastError = "Language detection download failed: \(error.localizedDescription)"
             }
             await settle(requirement)
         }
@@ -223,8 +217,6 @@ final class ReadinessModel {
             }
         case .spokenLanguageModel:
             return SpokenLanguageDetector.isInstalled() ? .ready : .needsAction
-        case .speakerModel:
-            return SpeakerTagModel.isInstalled() ? .ready : .needsAction
         case .translation(let source, let target):
             let status = await LanguageAvailability().status(
                 from: source.info.translationLanguage, to: target.info.translationLanguage

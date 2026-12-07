@@ -22,7 +22,6 @@ final class AppModel {
     @ObservationIgnored private var translationsInFlight: Set<TranslationKey> = []
     @ObservationIgnored private var pendingSave: Conversation?
     @ObservationIgnored private var saveLoop: Task<Void, Never>?
-    @ObservationIgnored private let speakerTagger = SpeakerTagger()
 
     /// After this, a translation still running shows as failed; it replaces the failure if it lands later.
     private static let translationPatience: Duration = .seconds(10)
@@ -34,9 +33,8 @@ final class AppModel {
             .flatMap { try? JSONDecoder().decode(SeatLanguages.self, from: $0) } ?? .initial
         settings = UserDefaults.standard.data(forKey: Self.settingsKey)
             .flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) } ?? AppSettings()
-        listener.onUtterance = { [weak self] heard in self?.heard(heard) }
+        listener.onUtterance = { [weak self] hypothesis in self?.heard(hypothesis) }
         listener.onError = { [weak self] message in self?.notice = message }
-        speakerTagger.onTags = { [weak self] tags in self?.tagged(tags) }
         readiness.onBecameReady = { [weak self] in self?.readinessChanged() }
     }
 
@@ -46,14 +44,13 @@ final class AppModel {
             self.store = store
             try await store.purge(settings.retention, now: .now)
             if let restored = try await store.mostRecent() {
-                replaceConversation(with: restored)
+                conversation = restored
             }
         } catch {
             notice = "Couldn't open saved conversations: \(error.localizedDescription)"
         }
         await readiness.refresh(for: seatLanguages.all)
         listener.prepareDetector()
-        speakerTagger.prepare()
         scheduleTranslations()
     }
 
@@ -83,7 +80,6 @@ final class AppModel {
         translator.reset()
         failedTranslations.removeAll()
         scheduleTranslations()
-        speakerTagger.prepare()
         if listener.state != .off {
             listener.restart(languages: seatLanguages.all)
         }
@@ -112,21 +108,13 @@ final class AppModel {
         listener.stop()
     }
 
-    private func heard(_ heard: ListeningController.Heard) {
-        let hypothesis = heard.hypothesis
+    private func heard(_ hypothesis: Hypothesis) {
         let seat = seatLanguages.seat(for: hypothesis.language) ?? .near
-        let utterance = Utterance(
+        conversation.append(Utterance(
             seat: seat, sourceLanguage: hypothesis.language, sourceText: hypothesis.text, spokenAt: .now
-        )
-        conversation.append(utterance)
-        speakerTagger.add(utterance.id, samples: heard.samples)
+        ))
         save()
         scheduleTranslations()
-    }
-
-    private func tagged(_ tags: [UUID: Int]) {
-        conversation.setSpeakers(tags)
-        save()
     }
 
     // MARK: Translation
@@ -225,7 +213,8 @@ final class AppModel {
             let deleted = Set(try await store.purge(settings.retention, now: .now))
             history.removeAll { deleted.contains($0.id) }
             if deleted.contains(conversation.id) {
-                replaceConversation()
+                conversation = Conversation(createdAt: .now)
+                failedTranslations.removeAll()
             }
         } catch {
             notice = "Couldn't apply auto-delete: \(error.localizedDescription)"
@@ -237,7 +226,8 @@ final class AppModel {
     /// Starts a fresh conversation; the current one stays in history.
     func startNewConversation() async {
         await flushSaves()
-        replaceConversation()
+        conversation = Conversation(createdAt: .now)
+        failedTranslations.removeAll()
         notice = nil
     }
 
@@ -245,7 +235,8 @@ final class AppModel {
     func clearConversation() async {
         let cleared = conversation.id
         await finishSaving()
-        replaceConversation()
+        conversation = Conversation(createdAt: .now)
+        failedTranslations.removeAll()
         notice = nil
         do {
             try await store?.delete(cleared)
@@ -259,18 +250,11 @@ final class AppModel {
         do {
             try ConversationStore.eraseAll()
             store = try ConversationStore.open()
-            replaceConversation()
+            conversation = Conversation(createdAt: .now)
+            failedTranslations.removeAll()
         } catch {
             notice = "Couldn't erase conversations: \(error.localizedDescription)"
         }
-    }
-
-    /// Puts `next` on screen with fresh per-conversation state. The old conversation's audio goes with
-    /// it; a resumed conversation has none and numbers new voices after its existing ones.
-    private func replaceConversation(with next: Conversation = Conversation(createdAt: .now)) {
-        conversation = next
-        failedTranslations.removeAll()
-        speakerTagger.reset(nextNumber: next.nextSpeaker)
     }
 
     /// Waits until the newest snapshot is on disk.

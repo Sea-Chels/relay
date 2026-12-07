@@ -185,9 +185,6 @@ private struct LineBubble: View {
 
     var body: some View {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: Theme.Spacing.xs) {
-            if let tag = line.speakerTag {
-                SpeakerTag(number: tag)
-            }
             Text(line.text)
                 .font(Theme.Typography.transcript)
                 .foregroundStyle(Theme.Palette.ink)

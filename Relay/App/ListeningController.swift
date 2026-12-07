@@ -11,15 +11,9 @@ final class ListeningController {
         case off, starting, listening, hearing
     }
 
-    /// A finished message. `samples` is its audio (16 kHz mono), for speaker tagging; never logged or saved.
-    struct Heard {
-        let hypothesis: Hypothesis
-        let samples: [Float]
-    }
-
     private(set) var state: State = .off
 
-    @ObservationIgnored var onUtterance: ((Heard) -> Void)?
+    @ObservationIgnored var onUtterance: ((Hypothesis) -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()
@@ -230,7 +224,7 @@ final class ListeningController {
                 \(Diagnostics.milliseconds(since: began)) ms after speech ended
                 """)
             guard let winner else { return }
-            onUtterance?(Heard(hypothesis: winner, samples: samples))
+            onUtterance?(winner)
         }
     }
 

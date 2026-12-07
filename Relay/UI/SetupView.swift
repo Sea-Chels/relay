@@ -185,7 +185,6 @@ private struct RequirementRow: View {
         case .speech: "waveform"
         case .translation: "character.bubble"
         case .spokenLanguageModel: "ear"
-        case .speakerModel: "person.2"
         }
     }
 
@@ -195,7 +194,6 @@ private struct RequirementRow: View {
         case .speech(let language): "\(language.info.englishName) speech"
         case .translation(let source, let target): "\(source.info.englishName) → \(target.info.englishName)"
         case .spokenLanguageModel: "Language detection"
-        case .speakerModel: "Speaker tags"
         }
     }
 
@@ -205,7 +203,6 @@ private struct RequirementRow: View {
         case .speech: "On-device recognition model"
         case .translation: "On-device translation pack"
         case .spokenLanguageModel: "Optional · tells languages apart by sound · about 80 MB"
-        case .speakerModel: "Optional · tells voices apart · about 11 MB · pyannote models, CC BY 4.0"
         }
     }
 }
