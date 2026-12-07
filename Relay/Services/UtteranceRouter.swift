@@ -1,95 +1,75 @@
 @preconcurrency import AVFoundation
+import CoreMedia
 import RelayCore
 @preconcurrency import Speech
 import Synchronization
 
-/// Runs voice-activity detection on the audio thread and hands each utterance's audio to the
-/// recognizers that were armed for it. Keeps a short pre-roll so the first syllable isn't clipped.
+/// Runs voice-activity detection on the audio thread and forwards only speech (plus a short pre-roll,
+/// so the first syllable isn't clipped) to every recognizer, stamped with its position in the mic stream.
+/// Silence never reaches the recognizers, so they sit idle between utterances.
 final class UtteranceRouter: Sendable {
     /// Where one recognizer receives audio, converted to the format it asked for.
     struct Sink: Sendable {
-        let id: UUID
         let converter: BufferConverter
         let input: AsyncStream<AnalyzerInput>.Continuation
     }
 
+    /// Times are seconds since listening began, on the same clock as the timestamps sent to recognizers.
     enum Event: Sendable {
-        case speechStarted
-        /// The utterance is over; these recognizers have received all of its audio.
-        case speechEnded(sinkIDs: [UUID])
+        case speechStarted(at: TimeInterval)
+        case speechEnded(start: TimeInterval, end: TimeInterval)
     }
 
     fileprivate struct State {
         var detector = VoiceActivityDetector()
-        var armed: [Sink] = []
-        var active: [Sink] = []
-        /// Audio from just before speech was detected.
+        var sinks: [Sink] = []
         var preroll = BufferQueue(limit: UtteranceRouter.prerollSeconds)
-        /// Speech that arrived before any recognizer was armed for it.
-        var pending = BufferQueue(limit: UtteranceRouter.pendingSeconds)
+        /// Seconds of mic audio seen so far; the timestamp of the next buffer.
+        var clock: TimeInterval = 0
+        var utteranceStart: TimeInterval = 0
     }
 
     static let prerollSeconds: TimeInterval = 0.5
-    static let pendingSeconds: TimeInterval = 20
 
     let events: AsyncStream<Event>
     private let emit: AsyncStream<Event>.Continuation
-    private let state = Mutex(State())
+    private let state: Mutex<State>
 
-    init() {
+    init(sinks: [Sink]) {
         (events, emit) = AsyncStream<Event>.makeStream()
+        state = Mutex(State(sinks: sinks))
     }
 
     /// Called from the audio tap for every mic buffer.
     func ingest(_ buffer: AVAudioPCMBuffer) {
+        guard buffer.format.sampleRate > 0 else { return }
         let level = Self.level(of: buffer)
-        let duration = buffer.format.sampleRate > 0 ? Double(buffer.frameLength) / buffer.format.sampleRate : 0
+        let duration = Double(buffer.frameLength) / buffer.format.sampleRate
         let event: Event? = state.withLock { state in
+            let time = state.clock
+            state.clock += duration
             switch state.detector.process(level: level, duration: duration) {
             case .started:
-                state.active = state.armed
-                state.armed = []
+                // Audio between utterances is skipped, so resampler history from the last one doesn't apply.
+                state.sinks.forEach { $0.converter.reset() }
                 let preroll = state.preroll.drain()
-                preroll.forEach { state.deliver($0) }
-                state.deliver(buffer)
-                return .speechStarted
+                state.utteranceStart = preroll.first?.time ?? time
+                preroll.forEach { state.deliver($0.buffer, at: $0.time) }
+                state.deliver(buffer, at: time)
+                return .speechStarted(at: state.utteranceStart)
             case .ended:
-                state.deliver(buffer)
-                let ids = state.active.map(\.id)
-                state.active = []
-                _ = state.pending.drain()
-                return .speechEnded(sinkIDs: ids)
+                state.deliver(buffer, at: time)
+                return .speechEnded(start: state.utteranceStart, end: state.clock)
             case nil:
                 if state.detector.isSpeaking {
-                    state.deliver(buffer)
+                    state.deliver(buffer, at: time)
                 } else {
-                    state.preroll.append(buffer)
+                    state.preroll.append(buffer, at: time)
                 }
                 return nil
             }
         }
         if let event { emit.yield(event) }
-    }
-
-    /// Gives fresh recognizers the next utterance, or the current one if speech already started without any.
-    func arm(_ sinks: [Sink]) {
-        state.withLock { state in
-            guard state.detector.isSpeaking, state.active.isEmpty else {
-                state.armed += sinks
-                return
-            }
-            state.active = sinks
-            state.pending.drain().forEach { state.deliver($0) }
-        }
-    }
-
-    /// Detaches every recognizer (armed or mid-utterance) and returns their IDs so the owner can cancel them.
-    func detachAll() -> [UUID] {
-        state.withLock { state in
-            let ids = (state.armed + state.active).map(\.id)
-            state = State()
-            return ids
-        }
     }
 
     func finish() {
@@ -103,42 +83,35 @@ final class UtteranceRouter: Sendable {
 }
 
 private extension UtteranceRouter.State {
-    mutating func deliver(_ buffer: AVAudioPCMBuffer) {
-        guard !active.isEmpty else {
-            pending.append(buffer)
-            return
-        }
-        for sink in active {
+    func deliver(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
+        let start = CMTime(seconds: time, preferredTimescale: LanguageStream.timescale)
+        for sink in sinks {
             if let converted = sink.converter.convert(buffer) {
-                sink.input.yield(AnalyzerInput(buffer: converted))
+                sink.input.yield(AnalyzerInput(buffer: converted, bufferStartTime: start))
             }
         }
     }
 }
 
-/// A bounded FIFO of copied mic buffers; the oldest are dropped once it holds more than `limit` seconds.
+/// A bounded FIFO of copied, timestamped mic buffers; the oldest drop once it holds more than `limit` seconds.
 private struct BufferQueue {
     let limit: TimeInterval
-    private var buffers: [AVAudioPCMBuffer] = []
-    private var seconds: TimeInterval = 0
+    private var entries: [(buffer: AVAudioPCMBuffer, time: TimeInterval)] = []
 
     init(limit: TimeInterval) {
         self.limit = limit
     }
 
-    mutating func append(_ buffer: AVAudioPCMBuffer) {
-        guard let copy = buffer.copy() as? AVAudioPCMBuffer, buffer.format.sampleRate > 0 else { return }
-        buffers.append(copy)
-        seconds += Double(copy.frameLength) / copy.format.sampleRate
-        while seconds > limit, let oldest = buffers.first {
-            buffers.removeFirst()
-            seconds -= Double(oldest.frameLength) / oldest.format.sampleRate
-        }
+    mutating func append(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
+        guard let copy = buffer.copy() as? AVAudioPCMBuffer, copy.format.sampleRate > 0 else { return }
+        entries.append((copy, time))
+        let end = time + Double(copy.frameLength) / copy.format.sampleRate
+        entries.removeAll { end - $0.time > limit }
     }
 
-    mutating func drain() -> [AVAudioPCMBuffer] {
-        defer { (buffers, seconds) = ([], 0) }
-        return buffers
+    mutating func drain() -> [(buffer: AVAudioPCMBuffer, time: TimeInterval)] {
+        defer { entries = [] }
+        return entries
     }
 }
 
@@ -155,6 +128,10 @@ final class BufferConverter: @unchecked Sendable {
         } else {
             converter = try must(AVAudioConverter(from: source, to: target), "AVAudioConverter \(source) -> \(target)")
         }
+    }
+
+    func reset() {
+        converter?.reset()
     }
 
     func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {

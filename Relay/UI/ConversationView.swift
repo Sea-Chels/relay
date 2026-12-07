@@ -99,6 +99,7 @@ private struct MicOrb: View {
     private var icon: String {
         switch state {
         case .off: "mic.fill"
+        case .starting: "ellipsis"
         case .listening: "waveform"
         case .hearing: "waveform.badge.mic"
         }

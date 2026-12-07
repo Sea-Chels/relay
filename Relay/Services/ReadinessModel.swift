@@ -78,7 +78,7 @@ final class ReadinessModel {
                     throw TranscriptionError.unsupportedLanguage(language)
                 }
                 try await reserve(locale)
-                let transcriber = TranscriptionSession.transcriber(for: locale)
+                let transcriber = LanguageStream.transcriber(for: locale)
                 if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                     let watcher = watchProgress(request.progress, for: requirement)
                     defer { watcher.cancel() }
@@ -184,7 +184,7 @@ final class ReadinessModel {
             guard SpeechTranscriber.isAvailable,
                   let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language.info.speechLocale)
             else { return .unavailable }
-            switch await AssetInventory.status(forModules: [TranscriptionSession.transcriber(for: locale)]) {
+            switch await AssetInventory.status(forModules: [LanguageStream.transcriber(for: locale)]) {
             case .installed: return .ready
             case .downloading: return .working(progress: nil)
             case .supported: return .needsAction

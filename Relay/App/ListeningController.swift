@@ -2,13 +2,13 @@ import Foundation
 import Observation
 import RelayCore
 
-/// Open-mic listening. Every utterance is transcribed by one recognizer per seated language in parallel,
+/// Open-mic listening. One long-lived recognizer per seated language hears every utterance,
 /// and `LanguageResolver` decides which language was actually spoken.
 @MainActor
 @Observable
 final class ListeningController {
     enum State: Equatable {
-        case off, listening, hearing
+        case off, starting, listening, hearing
     }
 
     struct LiveCaption: Equatable {
@@ -24,53 +24,56 @@ final class ListeningController {
     @ObservationIgnored var onError: ((String) -> Void)?
 
     @ObservationIgnored private let microphone = MicrophoneStream()
+    @ObservationIgnored private var streams: [LanguageStream] = []
     @ObservationIgnored private var router: UtteranceRouter?
-    @ObservationIgnored private var languages: [LanguageID] = []
-    @ObservationIgnored private var sessions: [UUID: TranscriptionSession] = [:]
-    @ObservationIgnored private var liveTexts: [UUID: String] = [:]
     @ObservationIgnored private var events: Task<Void, Never>?
-    /// Bumped on every start/stop so recognizers prepared for an older run are discarded.
+    @ObservationIgnored private var liveTexts: [LanguageID: String] = [:]
+    /// Start and stop run one after another, so old recognizers are released before new ones open
+    /// (iOS limits how many an app may hold).
+    @ObservationIgnored private var lifecycle: Task<Void, Never>?
+    /// Keeps utterances reaching the transcript in the order they were spoken.
+    @ObservationIgnored private var resolving: Task<Void, Never>?
+    /// Bumped on every start/stop so work from an older run is discarded.
     @ObservationIgnored private var run = 0
 
     func start(languages: [LanguageID]) {
         guard state == .off else { return }
-        self.languages = languages.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        state = .starting
         run += 1
-        let router = UtteranceRouter()
-        self.router = router
-        events = Task { [weak self] in
-            for await event in router.events {
-                self?.handle(event)
+        let run = run
+        let unique = languages.reduce(into: [LanguageID]()) { if !$0.contains($1) { $0.append($1) } }
+        let previous = lifecycle
+        lifecycle = Task {
+            await previous?.value
+            var opened: [LanguageStream] = []
+            do {
+                for language in unique {
+                    opened.append(try await LanguageStream.start(language))
+                }
+                guard run == self.run else {
+                    for stream in opened { await stream.stop() }
+                    return
+                }
+                try begin(with: opened)
+                state = .listening
+            } catch {
+                for stream in opened { await stream.stop() }
+                guard run == self.run else { return }
+                await teardown()
+                state = .off
+                onError?("Couldn't start listening: \(error.localizedDescription)")
             }
         }
-        do {
-            try microphone.start(into: router)
-        } catch {
-            stop()
-            onError?("Couldn't open the microphone: \(error.localizedDescription)")
-            return
-        }
-        state = .listening
-        armNextUtterance()
     }
 
     func stop() {
         run += 1
-        microphone.stop()
-        router?.finish()
-        _ = router?.detachAll()
-        router = nil
-        events?.cancel()
-        events = nil
-        let abandoned = Array(sessions.values)
-        sessions.removeAll()
-        liveTexts.removeAll()
-        live = nil
         state = .off
-        Task {
-            for session in abandoned {
-                await session.cancel()
-            }
+        live = nil
+        let previous = lifecycle
+        lifecycle = Task {
+            await previous?.value
+            await teardown()
         }
     }
 
@@ -81,79 +84,79 @@ final class ListeningController {
         start(languages: languages)
     }
 
+    private func begin(with opened: [LanguageStream]) throws {
+        let format = try microphone.prepare()
+        let sinks = try opened.map {
+            UtteranceRouter.Sink(converter: try BufferConverter(from: format, to: $0.audioFormat), input: $0.input)
+        }
+        let router = UtteranceRouter(sinks: sinks)
+        streams = opened
+        self.router = router
+        for stream in opened {
+            stream.onLiveText = { [weak self] text in self?.liveTextChanged(stream.language, text) }
+        }
+        events = Task { [weak self] in
+            for await event in router.events {
+                self?.handle(event)
+            }
+        }
+        try microphone.start(into: router, format: format)
+    }
+
+    private func teardown() async {
+        microphone.stop()
+        router?.finish()
+        router = nil
+        events?.cancel()
+        events = nil
+        liveTexts.removeAll()
+        let closing = streams
+        streams = []
+        for stream in closing {
+            await stream.stop()
+        }
+    }
+
     private func handle(_ event: UtteranceRouter.Event) {
         switch event {
-        case .speechStarted:
+        case .speechStarted(let start):
             state = .hearing
-            // The armed set was just consumed; get the next one ready while this person talks.
-            armNextUtterance()
-        case .speechEnded(let ids):
+            liveTexts.removeAll()
+            streams.forEach { $0.utteranceStart = start }
+        case .speechEnded(let start, let end):
             state = .listening
-            let finishing = ids.compactMap { sessions.removeValue(forKey: $0) }
-            ids.forEach { liveTexts[$0] = nil }
             live = nil
-            resolve(finishing)
+            resolve(from: start, through: end)
         }
     }
 
-    private func armNextUtterance() {
-        guard let router else { return }
-        let run = self.run
-        let languages = self.languages
-        let micFormat = microphone.inputFormat
-        Task {
-            do {
-                var prepared: [TranscriptionSession] = []
-                for language in languages {
-                    prepared.append(try await TranscriptionSession.prepare(language))
+    private func resolve(from start: TimeInterval, through end: TimeInterval) {
+        let streams = self.streams
+        let previous = resolving
+        let run = run
+        resolving = Task {
+            let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in
+                for stream in streams {
+                    group.addTask { try? await stream.reading(from: start, through: end) }
                 }
-                guard run == self.run else {
-                    for session in prepared { await session.cancel() }
-                    return
+                var collected: [Hypothesis] = []
+                for await hypothesis in group {
+                    if let hypothesis { collected.append(hypothesis) }
                 }
-                let sinks = try prepared.map { session in
-                    sessions[session.id] = session
-                    session.onLiveText = { [weak self] text in self?.liveTextChanged(session.id, text) }
-                    return UtteranceRouter.Sink(
-                        id: session.id, converter: try BufferConverter(from: micFormat, to: session.audioFormat),
-                        input: session.input
-                    )
-                }
-                router.arm(sinks)
-            } catch {
-                guard run == self.run else { return }
-                stop()
-                onError?("Couldn't start speech recognition: \(error.localizedDescription)")
+                return collected
             }
+            await previous?.value
+            guard run == self.run, let winner = LanguageResolver.resolve(hypotheses) else { return }
+            onUtterance?(winner)
         }
     }
 
-    private func resolve(_ finishing: [TranscriptionSession]) {
-        guard !finishing.isEmpty else { return }
-        // End every recognizer's input first so they finalize in parallel, then collect.
-        finishing.forEach { $0.input.finish() }
-        Task {
-            var hypotheses: [Hypothesis] = []
-            for session in finishing {
-                if let hypothesis = try? await session.finish() {
-                    hypotheses.append(hypothesis)
-                }
-            }
-            if let winner = LanguageResolver.resolve(hypotheses) {
-                onUtterance?(winner)
-            }
-        }
-    }
-
-    private func liveTextChanged(_ id: UUID, _ text: String) {
-        guard let session = sessions[id] else { return }
-        liveTexts[id] = text
-        let readings = liveTexts.compactMap { id, text in
-            sessions[id].map { Hypothesis(language: $0.language, text: text, confidence: nil) }
-        }
+    private func liveTextChanged(_ language: LanguageID, _ text: String) {
+        guard state == .hearing else { return }
+        liveTexts[language] = text
+        let readings = liveTexts.map { Hypothesis(language: $0.key, text: $0.value, confidence: nil) }
         var noFloor = LanguageResolver.Weights()
         noFloor.minimumScore = 0
         live = LanguageResolver.resolve(readings, weights: noFloor).map { LiveCaption(language: $0.language, text: $0.text) }
-            ?? LiveCaption(language: session.language, text: text)
     }
 }

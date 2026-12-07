@@ -9,16 +9,19 @@ enum MicrophoneError: Error {
 final class MicrophoneStream {
     private let engine = AVAudioEngine()
 
-    var inputFormat: AVAudioFormat { engine.inputNode.outputFormat(forBus: 0) }
-
-    func start(into router: UtteranceRouter) throws {
+    /// Configures the audio session and returns the mic's native format. The format is only
+    /// meaningful after the session is set up, so call this before building converters.
+    func prepare() throws -> AVAudioFormat {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker])
         try session.setActive(true)
-
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
+        let format = engine.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw MicrophoneError.noInputDevice }
+        return format
+    }
+
+    func start(into router: UtteranceRouter, format: AVAudioFormat) throws {
+        let input = engine.inputNode
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(router))
         engine.prepare()
         do {
