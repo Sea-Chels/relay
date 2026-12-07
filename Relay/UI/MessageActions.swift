@@ -27,15 +27,28 @@ struct MessageActions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onTapGesture { showMessage?(id) }
-            .accessibilityAddTraits(showMessage == nil ? [] : .isButton)
-            .accessibilityHint(showMessage == nil ? "" : "Shows it full screen, to turn toward the other person")
+            .modifier(ShowMenu(show: showMessage.map { show in { show(id) } }))
             .modifier(EditMenu(edit: edit, copyText: copyText))
     }
 
     private var edit: (() -> Void)? {
         guard let editor, editor.seats.contains(seat) else { return nil }
         return { [id] in editor.edit(id) }
+    }
+}
+
+private struct ShowMenu: ViewModifier {
+    let show: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let show {
+            content
+                .onTapGesture(perform: show)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Shows it full screen, to turn toward the other person")
+        } else {
+            content
+        }
     }
 }
 
