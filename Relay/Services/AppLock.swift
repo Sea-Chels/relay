@@ -35,6 +35,9 @@ final class AppLock {
 
     var isOn: Bool { state.isOn }
 
+    /// When the current wait for another guess ends, or nil when a guess can be made now.
+    var waitEnd: Date? { state.waitEnd(at: .current) }
+
     func lock() {
         if state.isOn || !loaded { isLocked = true }
     }
@@ -53,7 +56,7 @@ final class AppLock {
         guard loaded, !checking else { return nil }
         checking = true
         defer { checking = false }
-        let now = Date.now
+        let now = PinLock.Instant.current
         save(state.charged(at: now))
         let (next, outcome) = await Self.attempt(state, code: code, at: now)
         state = next
@@ -135,7 +138,7 @@ final class AppLock {
     // Hashing a PIN takes a noticeable fraction of a second; these keep it off the main actor.
 
     @concurrent
-    private static func attempt(_ lock: PinLock, code: String, at now: Date) async -> (PinLock, PinLock.Outcome) {
+    private static func attempt(_ lock: PinLock, code: String, at now: PinLock.Instant) async -> (PinLock, PinLock.Outcome) {
         var next = lock
         let outcome = next.attempt(code, at: now)
         return (next, outcome)
@@ -158,5 +161,13 @@ final class AppLock {
     @concurrent
     private static func isPin(_ code: String, in lock: PinLock) async -> Bool {
         lock.isPin(code)
+    }
+}
+
+extension PinLock.Instant {
+    static var current: PinLock.Instant {
+        // CLOCK_MONOTONIC counts sleep on Apple platforms, so a wait keeps running while the phone is locked.
+        let uptime = TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000
+        return PinLock.Instant(.now, uptime: uptime)
     }
 }

@@ -21,6 +21,43 @@ public struct PinLock: Codable, Equatable, Sendable {
         case mustWait(until: Date)
     }
 
+    /// When a guess is made. The wall clock can be moved forward to skip a wait; the time since boot
+    /// can't, so waits run on that. It restarts from zero with the phone, so uptime lower than when a
+    /// wait began means a restart, and the wall clock decides. Restarting costs about as long as the
+    /// shorter waits, and erasing after ten wrong PINs still caps every guess.
+    public struct Instant: Equatable, Sendable {
+        public var date: Date
+        /// Seconds since the phone started, sleep included; nil when unknown, which means wall clock only.
+        public var uptime: TimeInterval?
+
+        public init(_ date: Date, uptime: TimeInterval? = nil) {
+            self.date = date
+            self.uptime = uptime
+        }
+    }
+
+    /// A wait, kept on both clocks.
+    struct Wait: Codable, Equatable, Sendable {
+        let until: Date
+        let uptimeStart: TimeInterval?
+        let delay: TimeInterval
+
+        init(_ delay: TimeInterval, from now: Instant) {
+            until = now.date.addingTimeInterval(delay)
+            uptimeStart = now.uptime
+            self.delay = delay
+        }
+
+        /// When the wait ends as seen from `now`, or nil once it's over.
+        func end(at now: Instant) -> Date? {
+            if let uptimeStart, let uptime = now.uptime, uptime >= uptimeStart {
+                let left = uptimeStart + delay - uptime
+                return left > 0 ? now.date.addingTimeInterval(left) : nil
+            }
+            return now.date < until ? until : nil
+        }
+    }
+
     public static let length = 6
     /// Wrong PINs before erasing, when `eraseAfterFailures` is on.
     public static let failureLimit = 10
@@ -31,7 +68,7 @@ public struct PinLock: Codable, Equatable, Sendable {
     public private(set) var eraseCode: Secret?
     public var eraseAfterFailures = false
     public private(set) var failures = 0
-    public private(set) var waitUntil: Date?
+    private var wait: Wait?
 
     public init() {}
 
@@ -56,7 +93,7 @@ public struct PinLock: Codable, Equatable, Sendable {
         precondition(Self.isWellFormed(code), "PIN must be \(Self.length) digits")
         pin = Self.seal(code, rounds: rounds)
         failures = 0
-        waitUntil = nil
+        wait = nil
     }
 
     /// Turning the PIN off turns off everything that depends on it.
@@ -83,40 +120,46 @@ public struct PinLock: Codable, Equatable, Sendable {
     /// The lock as it should be stored while a guess made at `now` is checked: already charged as wrong,
     /// wait included, so quitting the app mid-check can't skip counting it. Storing `attempt`'s result
     /// afterward refunds it when the guess was right.
-    public func charged(at now: Date) -> PinLock {
-        guard pin != nil else { return self }
-        if let waitUntil, now < waitUntil { return self }
+    /// When the current wait ends, or nil when a guess can be made `now`.
+    public func waitEnd(at now: Instant) -> Date? {
+        wait?.end(at: now)
+    }
+
+    public func charged(at now: Instant) -> PinLock {
+        guard pin != nil, waitEnd(at: now) == nil else { return self }
         var charged = self
-        charged.failures += 1
-        let delay = Self.delay(afterFailures: charged.failures)
-        charged.waitUntil = delay > 0 ? now.addingTimeInterval(delay) : nil
+        charged.countFailure(at: now)
         return charged
     }
 
-    public mutating func attempt(_ code: String, at now: Date) -> Outcome {
+    public mutating func attempt(_ code: String, at now: Instant) -> Outcome {
         guard let pin else { return .unlocked }
-        if let waitUntil, now < waitUntil { return .mustWait(until: waitUntil) }
+        if let end = waitEnd(at: now) { return .mustWait(until: end) }
         if Self.matches(code, pin) {
             failures = 0
-            waitUntil = nil
+            wait = nil
             return .unlocked
         }
         if let eraseCode, Self.matches(code, eraseCode) {
             // Used once, then gone, so nothing in Settings shows there was one.
             self.eraseCode = nil
             failures = 0
-            waitUntil = nil
+            wait = nil
             return .erase(thenUnlock: true)
         }
-        failures += 1
+        countFailure(at: now)
         if eraseAfterFailures && failures >= Self.failureLimit {
             failures = 0
-            waitUntil = nil
+            wait = nil
             return .erase(thenUnlock: false)
         }
-        let delay = Self.delay(afterFailures: failures)
-        waitUntil = delay > 0 ? now.addingTimeInterval(delay) : nil
         return .wrong(remaining: eraseAfterFailures ? Self.failureLimit - failures : nil)
+    }
+
+    private mutating func countFailure(at now: Instant) {
+        failures += 1
+        let delay = Self.delay(afterFailures: failures)
+        wait = delay > 0 ? Wait(delay, from: now) : nil
     }
 
     static func seal(_ code: String, rounds: Int) -> Secret {

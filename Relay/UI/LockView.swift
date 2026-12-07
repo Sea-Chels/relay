@@ -42,7 +42,7 @@ struct LockView: View {
         .background(Theme.Palette.canvas.ignoresSafeArea())
         .onAppear {
             focused = true
-            if let until = model.lock.state.waitUntil, until > .now { waitUntil = until }
+            waitUntil = model.lock.waitEnd
         }
         .task(id: waitUntil) {
             guard let waitUntil else { return }
@@ -63,7 +63,7 @@ struct LockView: View {
             case .wrong(let remaining):
                 message = remaining.map { "Wrong PIN. \($0) more \($0 == 1 ? "try" : "tries") before everything is erased." }
                     ?? "Wrong PIN."
-                if let until = model.lock.state.waitUntil, until > .now { waitUntil = until }
+                waitUntil = model.lock.waitEnd
             case .mustWait(let until):
                 waitUntil = until
             }
