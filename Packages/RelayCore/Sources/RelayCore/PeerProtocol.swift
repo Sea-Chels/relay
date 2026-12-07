@@ -85,7 +85,7 @@ public enum JoinCode {
     public static let qrPrefix = "relay-join:"
 
     public static func generate<Generator: RandomNumberGenerator>(using generator: inout Generator) -> String {
-        String((0..<length).map { _ in alphabet.randomElement(using: &generator)! })
+        String((0..<length).map { _ in alphabet[Int.random(in: alphabet.indices, using: &generator)] })
     }
 
     public static func generate() -> String {
