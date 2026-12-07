@@ -105,7 +105,7 @@ OK. Each step's status is kept up to date here.
 
 ## Phase 3: Accuracy
 
-### 3.1 Words to listen for. Status: done (phone check pending)
+### 3.1 Words to listen for. Status: done
 - A short list in Settings: names, places, work terms. Passed to the speech engine as contextual strings,
   so they're heard correctly.
 - Stored with the other preferences (excluded from backups).
@@ -115,7 +115,7 @@ OK. Each step's status is kept up to date here.
   merged. English and Spanish only: in Korean the main recognizer was already better and dictation was
   slower. Details in `docs/benchmarks/words-to-listen-for.md`.
 
-### 3.2 On-device polish, with Korean's three speech levels. Status: done (phone check pending)
+### 3.2 On-device polish, with Korean's three speech levels. Status: done (phone timing pending: Apple Intelligence wasn't ready on the test phone)
 - Uses Apple's on-device model (Foundation Models framework) to refine Apple Translation's draft. The
   `TranslationQuality.refined` slot already exists for this.
 - A setting for how Korean translations address the listener, with three levels:
@@ -137,7 +137,7 @@ OK. Each step's status is kept up to date here.
   refused ordinary sentences, so it uses Apple's setting for transforming the user's own text. Polishing
   only goes into Korean. Details in `docs/benchmarks/korean-honorific-levels.md`.
 
-### 3.3 Flag shaky messages. Status: done (phone check pending)
+### 3.3 Flag shaky messages. Status: done
 - When recognition confidence is low, the message gets a subtle "may be misheard" marker and an easy path
   to 2.3's correction.
 - The confidence cut-off is a tested rule in RelayCore. (This also settles the old open question about the
@@ -148,6 +148,8 @@ OK. Each step's status is kept up to date here.
   ordinary words) aren't caught; 3.1's word list covers names. Only the phone that heard a message marks
   it, and on a message it may correct, the marker opens Edit. There was no separate "may be incomplete"
   flag in the code to settle. Details in `docs/benchmarks/misheard-messages.md`.
+- The marker is a chip with a "Fix" button, and Edit opens on the keyboard for the message's language
+  when the phone has it (`KeyboardChoice`).
 
 ## Phase 4: Groups
 
