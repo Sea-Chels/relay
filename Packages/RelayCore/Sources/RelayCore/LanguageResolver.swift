@@ -50,7 +50,18 @@ public enum Script: Sendable {
 /// transcript accounts for — weighs in too. Script is a small penalty for the wrong alphabet. Apple's text classifier is only a
 /// tie-breaker between languages sharing a script (English vs Spanish): across scripts it is
 /// useless, since any Hangul output reads as confidently "Korean", even a mangled English sentence.
+///
+/// When Whisper's language-ID step has heard the audio, its vote takes a share of each score: it judges
+/// the sound itself, so it isn't fooled by a recognizer confidently writing a short word in the wrong language.
 public enum LanguageResolver {
+    public enum Decision: Sendable, Equatable {
+        case heard(Hypothesis)
+        /// The sound is clearly this language, but its recognizer wrote no words: usually a lone
+        /// "oh" or "okay", which Apple's recognizers drop as disfluencies.
+        case wordless(LanguageID)
+        case nothing
+    }
+
     public struct Weights: Sendable {
         public var confidence = 0.6
         public var coverage = 0.25
@@ -59,6 +70,10 @@ public enum LanguageResolver {
         public var plausibility = 0.3
         /// Below this the "utterance" is most likely a cough, laugh or background noise.
         public var minimumScore = 0.3
+        /// Share of the score taken by Whisper's audio vote, when there is one.
+        public var spoken = 0.5
+        /// An audio vote this sure, for a language whose recognizer wrote nothing, means a dropped filler word.
+        public var wordlessSpoken = 0.8
 
         public init() {}
     }
@@ -82,25 +97,47 @@ public enum LanguageResolver {
         return min(1, Double(letters) / expected)
     }
 
-    /// Confidence, coverage and script fit, 0...1.
+    /// Confidence, coverage and script fit, 0...1, blended with the audio vote when `spoken` has one.
     public static func score(
-        _ hypothesis: Hypothesis, speechSeconds: TimeInterval, weights: Weights = Weights()
+        _ hypothesis: Hypothesis, speechSeconds: TimeInterval,
+        spoken: [LanguageID: Double]? = nil, weights: Weights = Weights()
     ) -> Double {
-        weights.confidence * (hypothesis.confidence ?? unknownConfidence)
+        let text = weights.confidence * (hypothesis.confidence ?? unknownConfidence)
             + weights.coverage * coverage(of: hypothesis, speechSeconds: speechSeconds)
             + weights.script * hypothesis.language.info.script.share(in: hypothesis.text)
+        guard let vote = spoken?[hypothesis.language] else { return text }
+        return (1 - weights.spoken) * text + weights.spoken * vote
+    }
+
+    /// What to do with an utterance: show a reading, recover a dropped word in a language, or ignore it.
+    public static func decide(
+        _ hypotheses: [Hypothesis],
+        speechSeconds: TimeInterval,
+        spoken: [LanguageID: Double]? = nil,
+        plausibility: (String, LanguageID) -> Double = plausibility(of:as:),
+        weights: Weights = Weights()
+    ) -> Decision {
+        if let spoken, let leader = SpokenLanguage.leader(of: spoken), leader.probability >= weights.wordlessSpoken,
+           !hypotheses.contains(where: { $0.language == leader.language && TranscriptText.hasWords($0.text) }) {
+            return .wordless(leader.language)
+        }
+        let heard = resolve(
+            hypotheses, speechSeconds: speechSeconds, spoken: spoken, plausibility: plausibility, weights: weights
+        )
+        return heard.map(Decision.heard) ?? .nothing
     }
 
     /// The most believable reading that contains actual words of `speechSeconds` of speech, or nil when none clears the noise bar.
     public static func resolve(
         _ hypotheses: [Hypothesis],
         speechSeconds: TimeInterval,
+        spoken: [LanguageID: Double]? = nil,
         plausibility: (String, LanguageID) -> Double = plausibility(of:as:),
         weights: Weights = Weights()
     ) -> Hypothesis? {
         let scored = hypotheses
             .filter { TranscriptText.hasWords($0.text) }
-            .map { (hypothesis: $0, score: score($0, speechSeconds: speechSeconds, weights: weights)) }
+            .map { (hypothesis: $0, score: score($0, speechSeconds: speechSeconds, spoken: spoken, weights: weights)) }
         guard let leader = scored.max(by: { $0.score < $1.score }), leader.score >= weights.minimumScore else {
             return nil
         }

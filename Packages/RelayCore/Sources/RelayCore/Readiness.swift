@@ -3,9 +3,12 @@ public enum Requirement: Hashable, Sendable {
     case microphone
     case speech(LanguageID)
     case translation(from: LanguageID, to: LanguageID)
+    /// Whisper's language-ID model: tells languages apart by sound. Optional — without it the
+    /// transcripts alone decide — so it never blocks listening.
+    case spokenLanguageModel
 
-    /// Requirements for a set of languages: mic, each language's speech model,
-    /// and every ordered pair of distinct languages for translation.
+    /// Requirements for a set of languages: mic, each language's speech model, every ordered pair of
+    /// distinct languages for translation, and the spoken-language model when there's a choice to make.
     public static func all(for languages: [LanguageID]) -> [Requirement] {
         var unique: [LanguageID] = []
         for language in languages where !unique.contains(language) {
@@ -14,18 +17,22 @@ public enum Requirement: Hashable, Sendable {
         let pairs = unique.flatMap { source in
             unique.filter { $0 != source }.map { Requirement.translation(from: source, to: $0) }
         }
-        return [.microphone] + unique.map(Requirement.speech) + pairs
+        let detector: [Requirement] = unique.count > 1 ? [.spokenLanguageModel] : []
+        return [.microphone] + unique.map(Requirement.speech) + pairs + detector
     }
 
     public func involves(_ language: LanguageID) -> Bool {
         switch self {
-        case .microphone: false
+        case .microphone, .spokenLanguageModel: false
         case .speech(let spoken): spoken == language
         case .translation(let source, let target): source == language || target == language
         }
     }
 
     public var isDownload: Bool { self != .microphone }
+
+    /// Improves Relay but isn't needed to run offline.
+    public var isOptional: Bool { self == .spokenLanguageModel }
 }
 
 public enum RequirementStatus: Sendable, Equatable {
@@ -62,7 +69,7 @@ public struct ReadinessReport: Sendable, Equatable {
     }
 
     public var isReadyOffline: Bool {
-        requirements.allSatisfy { status(of: $0) == .ready }
+        requirements.allSatisfy { $0.isOptional || status(of: $0) == .ready }
     }
 
     public var isChecking: Bool {

@@ -19,6 +19,11 @@ public enum TranscriptText {
         return result
     }
 
+    /// Removes sound annotations such as "[LAUGHTER]", "(laughs)" or "*sigh*" that Whisper writes for non-speech.
+    public static func withoutSoundTags(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*"#, with: " ", options: .regularExpression)
+    }
+
     /// True when the text has at least one letter: "…" or "," alone is a laugh or noise, not speech.
     public static func hasWords(_ text: String) -> Bool {
         text.unicodeScalars.contains(where: \.properties.isAlphabetic)
