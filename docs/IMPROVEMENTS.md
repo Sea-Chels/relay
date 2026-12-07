@@ -40,7 +40,7 @@ Each step's status is kept up to date here.
   Lock Screen, or the Action button.
 - **Done when:** the control can be added in Control Center and opens Relay listening.
 
-### 1.3 Join by scanning with the Camera app. Status: in progress
+### 1.3 Join by scanning with the Camera app. Status: done
 - The join QR holds a link Relay registers, `relay-chat://join/CODE`, instead of a bare code. (Not
   `relay://`: a scheme another app might also claim makes iOS pick either.) The iPhone Camera
   app offers "Open in Relay", which goes straight into joining. Relay's own scanner reads both the new and
@@ -49,7 +49,7 @@ Each step's status is kept up to date here.
 - The code stays the only secret, and the host still approves every join.
 - **Done when:** scanning the host's QR with the Camera app on another phone joins in one tap.
 
-### 1.4 Two-screen first launch. Status: not started
+### 1.4 Two-screen first launch. Status: in progress
 - First launch is two screens:
   1. Pick your language and the other person's.
   2. Download what's needed (mic permission included).
