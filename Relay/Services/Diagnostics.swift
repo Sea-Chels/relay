@@ -6,6 +6,7 @@ enum Diagnostics {
     static let speech = Logger(subsystem: "com.seachels.relay", category: "speech")
     static let translation = Logger(subsystem: "com.seachels.relay", category: "translation")
     static let storage = Logger(subsystem: "com.seachels.relay", category: "storage")
+    static let link = Logger(subsystem: "com.seachels.relay", category: "link")
 
     /// Whole milliseconds elapsed, for timing log lines.
     static func milliseconds(since start: ContinuousClock.Instant) -> Int64 {

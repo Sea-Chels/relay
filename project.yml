@@ -53,6 +53,9 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         NSMicrophoneUsageDescription: Relay listens only while the mic is on, so it can transcribe and translate the conversation. Audio never leaves this phone.
         NSSpeechRecognitionUsageDescription: Relay turns speech into text on this phone so it can be translated. Nothing is sent to a server.
+        NSLocalNetworkUsageDescription: Relay links phones in the same room directly, with encryption, so each person's messages reach the others. Nothing goes through the internet.
+        NSCameraUsageDescription: Relay uses the camera only to scan the code another phone shows to join its conversation. Nothing is recorded.
+        NSBonjourServices: [_relay-chat._tcp, _relay-chat._udp]
         ITSAppUsesNonExemptEncryption: false
         UIFileSharingEnabled: false
         LSSupportsOpeningDocumentsInPlace: false
