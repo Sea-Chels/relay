@@ -66,6 +66,9 @@ final class ListeningController {
     func stop() {
         run += 1
         state = .off
+        // Events already queued must not reach `handle` after this: a late "speech started" would show
+        // the hearing indicator with nothing left to end it.
+        events?.cancel()
         let previous = lifecycle
         lifecycle = Task {
             await previous?.value
@@ -109,9 +112,11 @@ final class ListeningController {
         let router = UtteranceRouter(sinks: sinks, recorder: recorder)
         streams = opened
         self.router = router
+        let run = run
         events = Task { [weak self] in
             for await event in router.events {
-                self?.handle(event)
+                guard let self, run == self.run else { return }
+                handle(event)
             }
         }
         try microphone.start(into: router, format: format)
