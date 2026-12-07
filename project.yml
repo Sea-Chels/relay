@@ -31,6 +31,8 @@ targets:
       - package: RelayCore
       - package: WhisperKit
         product: WhisperKit
+      - package: WhisperKit
+        product: SpeakerKit
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig

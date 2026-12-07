@@ -40,9 +40,13 @@ struct SingleChatView: View {
     private var chat: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                let tags = model.conversation.speakerTags
                 LazyVStack(spacing: Theme.Spacing.m) {
                     ForEach(model.conversation.utterances) { utterance in
-                        MessageCard(utterance: utterance, awaiting: awaiting, failed: failed(for: utterance))
+                        MessageCard(
+                            utterance: utterance, speakerTag: tags[utterance.id],
+                            awaiting: awaiting, failed: failed(for: utterance)
+                        )
                             .id(utterance.id)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }

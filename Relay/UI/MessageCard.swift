@@ -6,6 +6,8 @@ import SwiftUI
 /// "translating" or "couldn't translate" in that language until it lands.
 struct MessageCard: View {
     let utterance: Utterance
+    /// See `Conversation.speakerTags`.
+    var speakerTag: Int?
     var awaiting: [LanguageID] = []
     var failed: Set<LanguageID> = []
 
@@ -21,7 +23,12 @@ struct MessageCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            labelled(utterance.sourceLanguage, time: utterance.spokenAt)
+            HStack(spacing: Theme.Spacing.s) {
+                if let speakerTag {
+                    SpeakerTag(number: speakerTag)
+                }
+                labelled(utterance.sourceLanguage, time: utterance.spokenAt)
+            }
             Text(utterance.sourceText)
                 .font(Theme.Typography.transcript)
                 .foregroundStyle(Theme.Palette.ink)
@@ -61,5 +68,21 @@ struct MessageCard: View {
         }
         .font(Theme.Typography.caption)
         .foregroundStyle(Theme.Palette.muted)
+    }
+}
+
+/// Which voice said a message, as a person icon and number: readable in any language.
+struct SpeakerTag: View {
+    let number: Int
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Image(systemName: "person.fill")
+            Text(number.formatted())
+        }
+        .font(Theme.Typography.caption.weight(.semibold))
+        .foregroundStyle(Theme.Palette.muted)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Speaker \(number)")
     }
 }
