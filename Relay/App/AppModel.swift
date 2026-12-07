@@ -13,7 +13,6 @@ final class AppModel {
     /// Saved conversations, newest first; filled by `loadHistory()` when the history screen opens.
     private(set) var history: [Conversation] = []
     private(set) var conversation = Conversation(createdAt: .now)
-    private(set) var failedTranslations: Set<TranslationKey> = []
     private(set) var notice: String?
     let readiness = ReadinessModel()
     let listener = ListeningController()
@@ -21,8 +20,9 @@ final class AppModel {
     let lock = AppLock()
     let welcome = WelcomeState()
     let joinLinks = JoinLinkInbox()
+    var failedTranslations: Set<TranslationKey> { translations.failed }
 
-    @ObservationIgnored private let translations = TranslationRunner()
+    private let translations = TranslationRunner()
     @ObservationIgnored private var store: ConversationStore?
     @ObservationIgnored private let saves = SaveQueue()
     @ObservationIgnored let narrator = Narrator()
@@ -108,7 +108,7 @@ final class AppModel {
     /// New models or permissions landed: drop cached sessions, retry failures, and listen with the new set.
     private func readinessChanged() {
         translations.reset()
-        failedTranslations.removeAll()
+        translations.clearFailures()
         scheduleTranslations()
         relisten()
     }
@@ -147,7 +147,7 @@ final class AppModel {
         settleStartRequest()
         // Apple's translator refuses work while the app is off screen, which happens when a linked phone
         // receives messages while locked; translate them now that someone can read them.
-        failedTranslations.removeAll()
+        translations.clearFailures()
         scheduleTranslations()
         Task {
             await readiness.refresh(for: seatLanguages.all)
@@ -210,7 +210,7 @@ final class AppModel {
     }
 
     private func retranslate(_ id: UUID) {
-        failedTranslations = failedTranslations.filter { $0.utteranceID != id }
+        translations.clearFailures(of: id)
         save()
         scheduleTranslations()
     }
@@ -324,31 +324,19 @@ final class AppModel {
     /// Fills every missing translation for the languages currently seated. Because it works from the
     /// transcript rather than a queue, switching a seat's language simply backfills the new language.
     private func scheduleTranslations() {
-        let targets = Set(activeLanguages)
-        let jobs = conversation.missingTranslations(into: targets)
-            .filter { !translations.isRunning($0.key) && !failedTranslations.contains($0.key) }
-        for job in jobs {
-            translations.run(job, onSlow: { [weak self] in
-                guard let self, conversation.isCurrent(job) else { return }
-                failedTranslations.insert(job.key)
-            }) { [weak self] outcome in
-                guard let self else { return }
-                // The message was corrected while this ran: translate the new text instead.
-                guard conversation.isCurrent(job) else { return scheduleTranslations() }
-                switch outcome {
-                case .success(let result):
-                    failedTranslations.remove(job.key)
-                    guard conversation.record(result, for: job.key) else { return }
-                    save()
-                    narrator.translated(
-                        job, result, in: conversation, seats: seatLanguages, readAloud: settings.readAloud,
-                        listening: listener.state != .off
-                    )
-                case .failure:
-                    failedTranslations.insert(job.key)
-                }
-            }
-        }
+        translations.start(
+            conversation.missingTranslations(into: Set(activeLanguages)),
+            isCurrent: { [weak self] in self?.conversation.isCurrent($0) ?? false },
+            done: { [weak self] job, result in
+                guard let self, conversation.record(result, for: job.key) else { return }
+                save()
+                narrator.translated(
+                    job, result, in: conversation, seats: seatLanguages, readAloud: settings.readAloud,
+                    listening: listener.state != .off
+                )
+            },
+            stale: { [weak self] in self?.scheduleTranslations() }
+        )
     }
 
     // MARK: Settings
@@ -480,7 +468,7 @@ final class AppModel {
     /// Puts `next` on screen with fresh per-conversation state.
     private func replaceConversation(with next: Conversation = Conversation(createdAt: .now)) {
         conversation = next
-        failedTranslations.removeAll()
+        translations.clearFailures()
         heardLog = HeardLog()
     }
 
