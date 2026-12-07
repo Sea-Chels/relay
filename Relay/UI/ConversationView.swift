@@ -76,7 +76,7 @@ struct ConversationView: View {
 
     private var sideButtons: some View {
         HStack(spacing: Theme.Spacing.s) {
-            iconButton("arrow.counterclockwise", label: "New or clear conversation") { confirmingReset = true }
+            RoundIconButton(symbol: "arrow.counterclockwise", label: "New or clear conversation") { confirmingReset = true }
                 // Starting over mid-share would split this phone from the others; stop sharing first.
                 .disabled(model.conversation.utterances.isEmpty || model.link.role != .alone)
                 .confirmationDialog("Start over?", isPresented: $confirmingReset, titleVisibility: .visible) {
@@ -85,25 +85,14 @@ struct ConversationView: View {
                 } message: {
                     Text("A new conversation keeps this one in History. Deleting removes it from this phone for good.")
                 }
-            iconButton("clock.arrow.circlepath", label: "History") { showingHistory = true }
+            RoundIconButton(symbol: "clock.arrow.circlepath", label: "History") { showingHistory = true }
             Spacer()
-            iconButton(
-                model.link.role == .alone ? "person.2" : "person.2.fill",
+            RoundIconButton(
+                symbol: model.link.role == .alone ? "person.2" : "person.2.fill",
                 label: model.link.role == .alone ? "Share with other phones" : "Shared conversation"
             ) { showingShare = true }
-            iconButton("gearshape", label: "Settings", action: onOpenSettings)
+            RoundIconButton(symbol: "gearshape", label: "Settings", action: onOpenSettings)
         }
-    }
-
-    private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(Theme.Icon.toolbar)
-                .foregroundStyle(Theme.Palette.muted)
-                .frame(width: Theme.Size.minTouchTarget, height: Theme.Size.minTouchTarget)
-                .background(Theme.Palette.card, in: Circle())
-        }
-        .accessibilityLabel(label)
     }
 }
 
