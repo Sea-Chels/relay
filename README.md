@@ -58,6 +58,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
 | Microphone | Open only while the mic orb is on (orange dot = listening). Off whenever the app leaves the screen. |
 | Saved conversations | Each file is sealed with **AES-256-GCM** (CryptoKit). The key lives in the Keychain as `WhenUnlockedThisDeviceOnly`: it never syncs to iCloud, never goes into backups, and can't be read while the phone is locked. |
 | Files at rest | Written with `.completeFileProtection` and excluded from iCloud/computer backups. The app's sandbox keeps other apps out. |
+| Preferences | Your name, seated languages, layout and retention are small files excluded from iCloud/computer backups, not UserDefaults (which backs up). |
 | App switcher | The screen is covered whenever the app isn't frontmost. |
 | Erase | Settings → *Erase all saved conversations* deletes the files **and the key** (crypto-shredding). |
 | App PIN (optional) | A 6-digit PIN asked for whenever Relay opens, stored only as a salted PBKDF2 hash (300,000 rounds) in the Keychain, this device only. Waits grow after the fifth wrong guess (30 s up to 15 min) and run on time since the phone started, so changing the clock doesn't skip them. Each guess is counted before it's checked, so quitting Relay mid-check doesn't skip one either. |

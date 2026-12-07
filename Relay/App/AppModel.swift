@@ -32,16 +32,12 @@ final class AppModel {
     private static let translationPatience: Duration = .seconds(10)
     /// The translation service was back within about five seconds of an install in testing.
     private static let translationRetryPause: Duration = .seconds(3)
-    private static let seatLanguagesKey = "seatLanguages"
-    private static let settingsKey = "settings"
     /// Cross-talk copies arrive within seconds of each other; older records only slow the comparison.
     private static let heardRecordLimit = 100
 
     init() {
-        seatLanguages = UserDefaults.standard.data(forKey: Self.seatLanguagesKey)
-            .flatMap { try? JSONDecoder().decode(SeatLanguages.self, from: $0) } ?? .initial
-        settings = UserDefaults.standard.data(forKey: Self.settingsKey)
-            .flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) } ?? AppSettings()
+        seatLanguages = Preferences.load(SeatLanguages.self, .seatLanguages) ?? .initial
+        settings = Preferences.load(AppSettings.self, .settings) ?? AppSettings()
         listener.onUtterance = { [weak self] heard in self?.heard(heard) }
         link.onMessage = { [weak self] message in self?.received(message) }
         link.onPeerConnected = { [weak self] peer in self?.peerConnected(peer) }
@@ -91,9 +87,7 @@ final class AppModel {
     func setLanguage(_ language: LanguageID, for seat: Seat) {
         guard seatLanguages[seat] != language else { return }
         seatLanguages[seat] = language
-        if let data = try? JSONEncoder().encode(seatLanguages) {
-            UserDefaults.standard.set(data, forKey: Self.seatLanguagesKey)
-        }
+        Preferences.save(seatLanguages, .seatLanguages)
         if seat == .near { link.send(.hello(me)) }
         Task {
             await readiness.refresh(for: seatLanguages.all)
@@ -367,9 +361,7 @@ final class AppModel {
     }
 
     private func saveSettings() {
-        if let data = try? JSONEncoder().encode(settings) {
-            UserDefaults.standard.set(data, forKey: Self.settingsKey)
-        }
+        Preferences.save(settings, .settings)
     }
 
     // MARK: History
