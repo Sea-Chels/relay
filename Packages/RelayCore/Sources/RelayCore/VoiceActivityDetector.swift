@@ -5,7 +5,7 @@ import Foundation
 public struct VoiceActivityDetector: Sendable {
     public struct Settings: Sendable {
         /// dB above the noise floor needed to start an utterance.
-        public var onsetMargin: Float = 12
+        public var onsetMargin: Float = 10
         /// dB above the noise floor needed to keep one going (hysteresis, so trailing syllables aren't cut).
         public var holdMargin: Float = 7
         /// dBFS; anything quieter is never speech, however silent the room.

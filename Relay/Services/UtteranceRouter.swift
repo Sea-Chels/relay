@@ -40,7 +40,8 @@ final class UtteranceRouter: Sendable {
         var nextMeterLog: TimeInterval = 1
     }
 
-    static let prerollSeconds: TimeInterval = 0.5
+    /// Audio kept from before speech was detected, so a soft first word isn't clipped.
+    static let prerollSeconds: TimeInterval = 0.8
 
     let events: AsyncStream<Event>
     private let emit: AsyncStream<Event>.Continuation

@@ -17,6 +17,13 @@ private func feed(
         #expect(feed(&vad, level: -65, seconds: 1.5) == [.ended])
     }
 
+    /// A soft speaker in a moderately noisy room: 11 dB over the background, enough to count as speech.
+    @Test func softSpeechOverModestNoiseStillStarts() {
+        var vad = VoiceActivityDetector()
+        _ = feed(&vad, level: -51, seconds: 5)
+        #expect(feed(&vad, level: -40, seconds: 1) == [.started])
+    }
+
     @Test func oneSecondThinkingPauseDoesNotSplitASentence() {
         var vad = VoiceActivityDetector()
         _ = feed(&vad, level: -65, seconds: 1)
