@@ -56,7 +56,7 @@ struct ShareView: View {
         case .guest:
             peopleCard
             Button("Leave", role: .destructive) { model.stopSharing() }
-                .frame(minHeight: Theme.Size.minTouchTarget)
+                .touchTarget()
         }
     }
 
@@ -131,7 +131,7 @@ struct ShareView: View {
             }
             peopleList
             Button("Stop sharing", role: .destructive) { model.stopSharing() }
-                .frame(minHeight: Theme.Size.minTouchTarget)
+                .touchTarget()
         }
         .frame(maxWidth: .infinity)
         .card()
@@ -173,7 +173,7 @@ struct ShareView: View {
                     .tint(Theme.Palette.indigo)
                     .disabled(JoinCode.parse(typedCode) == nil)
             }
-            .frame(minHeight: Theme.Size.minTouchTarget)
+            .touchTarget()
         }
         .card()
     }
@@ -186,7 +186,7 @@ struct ShareView: View {
             Spacer()
             Button("Cancel") { model.stopSharing() }
         }
-        .frame(minHeight: Theme.Size.minTouchTarget)
+        .touchTarget()
         .card()
     }
 
@@ -269,7 +269,7 @@ struct JoinRequestRow: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.Palette.indigo)
             }
-            .frame(minHeight: Theme.Size.minTouchTarget)
+            .touchTarget()
         }
         .padding(Theme.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -131,7 +131,7 @@ struct LanguagePicker: View {
             .font(Theme.Typography.chip)
             .foregroundStyle(.white)
             .padding(.horizontal, Theme.Spacing.l)
-            .frame(minHeight: Theme.Size.minTouchTarget)
+            .touchTarget()
             .background(Theme.accent(seat), in: Capsule())
         }
         .accessibilityLabel(seat == .near ? "Your language" : "Other person's language")
@@ -166,7 +166,7 @@ struct DownloadBanner: View {
                         .font(Theme.Typography.chip)
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.Palette.warning)
-                        .frame(minHeight: Theme.Size.minTouchTarget)
+                        .touchTarget()
                 }
             }
             .card()

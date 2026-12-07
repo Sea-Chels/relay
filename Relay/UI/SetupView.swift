@@ -35,7 +35,7 @@ struct SetupView: View {
                     AppLockCard()
                     Button("Erase all saved conversations", role: .destructive) { confirmingErase = true }
                         .font(Theme.Typography.status)
-                        .frame(minHeight: Theme.Size.minTouchTarget)
+                        .touchTarget()
                 }
                 .padding(Theme.Spacing.l)
             }
@@ -125,7 +125,7 @@ struct SetupView: View {
             .labelsHidden()
             .tint(Theme.Palette.indigo)
         }
-        .frame(minHeight: Theme.Size.minTouchTarget)
+        .touchTarget()
         .card()
     }
 
@@ -169,7 +169,7 @@ private struct RequirementRow: View {
             Spacer(minLength: Theme.Spacing.s)
             trailing
         }
-        .frame(minHeight: Theme.Size.minTouchTarget)
+        .touchTarget()
         .accessibilityElement(children: .combine)
     }
 

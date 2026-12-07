@@ -13,6 +13,7 @@ struct AppLockCard: View {
             Text("App lock").font(Theme.Typography.status).foregroundStyle(Theme.Palette.ink)
             if lock.isOn {
                 Button("Change PIN") { purpose = .change }
+                    .touchTarget()
                 Toggle(isOn: Binding(get: { lock.state.eraseAfterFailures }, set: { lock.setEraseAfterFailures($0) })) {
                     Text("Erase all conversations after \(PinLock.failureLimit) wrong PINs")
                         .font(Theme.Typography.status)
@@ -20,14 +21,18 @@ struct AppLockCard: View {
                 .tint(Theme.Palette.indigo)
                 if lock.state.eraseCode == nil {
                     Button("Set an erase code") { purpose = .eraseCode }
+                        .touchTarget()
                 } else {
                     Button("Remove the erase code") { lock.removeEraseCode() }
+                        .touchTarget()
                 }
                 Text("An erase code is a second PIN. Entering it instead of your PIN silently erases every conversation, then opens Relay as usual. It works once.")
                     .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
                 Button("Turn off PIN", role: .destructive) { purpose = .turnOff }
+                    .touchTarget()
             } else {
                 Button("Set a PIN") { purpose = .new }
+                    .touchTarget()
                 Text("Asks for a \(PinLock.length)-digit PIN whenever Relay opens, separate from your phone's passcode.")
                     .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.muted)
             }

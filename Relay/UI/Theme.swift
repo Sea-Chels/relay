@@ -128,6 +128,11 @@ extension View {
             )
     }
 
+    /// At least as tall as a finger needs to hit it.
+    func touchTarget() -> some View {
+        frame(minHeight: Theme.Size.minTouchTarget)
+    }
+
     /// Card recipe for grouped content on the canvas.
     func card() -> some View {
         padding(Theme.Spacing.l)
