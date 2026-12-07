@@ -34,10 +34,7 @@ final class TranslationRunner {
             onSlow()
         }
         Task {
-            defer {
-                watchdog.cancel()
-                inFlight.remove(job.key)
-            }
+            let outcome: Result<TranslationResult, any Error>
             do {
                 // A failure is usually iOS's translation service restarting (after an install, say): its
                 // sessions die with it, so retry once on fresh ones.
@@ -48,14 +45,18 @@ final class TranslationRunner {
                     try await translator.translate(job)
                 }
                 Diagnostics.translation.info("\(pair, privacy: .public) done in \(Diagnostics.milliseconds(since: began)) ms")
-                done(.success(result))
+                outcome = .success(result)
             } catch {
                 Diagnostics.translation.error("""
                     \(pair, privacy: .public) failed after \(Diagnostics.milliseconds(since: began)) ms: \
                     \(String(describing: error), privacy: .public)
                     """)
-                done(.failure(error))
+                outcome = .failure(error)
             }
+            watchdog.cancel()
+            // Finished before `done` runs, so `done` can start a new job for the same key (after a correction).
+            inFlight.remove(job.key)
+            done(outcome)
         }
     }
 }
