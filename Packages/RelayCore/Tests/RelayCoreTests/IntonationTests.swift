@@ -61,6 +61,19 @@ private func voice(seconds: Double, sampleRate: Double = 16_000, pitch: (Double)
         #expect(rise > QuestionMark.risingSemitones)
     }
 
+    /// The rising last syllable is often softer than the rest; it must still count.
+    @Test func softerRisingLastSyllableCounts() throws {
+        let rising = voice(seconds: 0.8) { t in t < 0.6 ? 220 : 220 + (t - 0.6) / 0.2 * 120 }
+        let samples = rising.enumerated().map { index, sample in index >= 9_600 ? sample * 0.1 : sample }
+        let rise = try #require(Intonation.finalRise(of: samples, sampleRate: 16_000))
+        #expect(rise > QuestionMark.risingSemitones)
+    }
+
+    @Test func flatStatementStaysFlat() throws {
+        let rise = try #require(Intonation.finalRise(of: voice(seconds: 1.2) { _ in 230 }, sampleRate: 16_000))
+        #expect(abs(rise) < 1)
+    }
+
     @Test func tooLittleVoiceToJudge() {
         #expect(Intonation.finalRise(of: voice(seconds: 0.1) { _ in 150 }, sampleRate: 16_000) == nil)
         #expect(Intonation.finalRise(of: [], sampleRate: 16_000) == nil)

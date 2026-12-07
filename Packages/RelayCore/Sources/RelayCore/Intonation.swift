@@ -5,8 +5,9 @@ import Foundation
 public enum PitchTracker {
     /// High enough for a high voice's question rise; a lower ceiling reads such a rise at half its pitch.
     public static let range: ClosedRange<Double> = 70...700
-    /// Below this normalized correlation a frame is noise or a consonant, not a voiced vowel.
-    static let voicing = 0.6
+    /// Below this normalized correlation a frame is noise or a consonant, not a voiced vowel. Real voices
+    /// with a moving pitch rarely reach the 0.9+ of a steady tone.
+    static let voicing = 0.45
 
     /// The fundamental frequency of one frame in Hz, or nil when it isn't clearly voiced.
     public static func frequency(of frame: ArraySlice<Float>, sampleRate: Double) -> Double? {
@@ -46,17 +47,28 @@ public enum PitchTracker {
 /// How a sentence's pitch moves at its end.
 public enum Intonation {
     public struct Settings: Sendable {
-        public var frameSeconds = 0.04
+        /// Short frames: a question's rise can change pitch quickly, and a long frame smears it into noise.
+        public var frameSeconds = 0.03
         public var hopSeconds = 0.02
+        /// Only the end of the recording matters; earlier speech is skipped to keep the work small.
+        public var analysisSeconds = 3.0
         /// The sentence's ending: its last voiced stretch of this length, about one syllable…
         public var endingSeconds = 0.25
         /// …compared with the voiced speech just before it.
         public var bodySeconds = 0.8
-        /// Frames quieter than this, relative to the loudest, are background and ignored.
-        public var quietDecibels: Float = -30
+        /// Frames quieter than this, relative to the loudest, are background and ignored. Generous,
+        /// because the final syllable is often softer than the rest of the sentence.
+        public var quietDecibels: Float = -35
         public var minimumFrames = 4
 
         public init() {}
+    }
+
+    /// One analysis frame: when it starts (seconds into the analysed stretch), how loud, and its pitch if voiced.
+    public struct Frame: Sendable, Equatable {
+        public let time: Double
+        public let decibels: Float
+        public let hz: Double?
     }
 
     public struct Measurement: Sendable, Equatable {
@@ -75,28 +87,36 @@ public enum Intonation {
     }
 
     public static func measure(_ input: [Float], sampleRate inputRate: Double, settings: Settings = Settings()) -> Measurement? {
-        // Speech pitch sits far below 4 kHz, so half of 16 kHz loses nothing and quarters the work.
-        let (samples, sampleRate) = inputRate >= 16_000 ? (halved(input), inputRate / 2) : (input, inputRate)
-        let frame = Int(settings.frameSeconds * sampleRate), hop = Int(settings.hopSeconds * sampleRate)
-        guard frame > 0, hop > 0, samples.count >= frame else { return nil }
-        let starts = Array(stride(from: 0, through: samples.count - frame, by: hop))
-        let levels = starts.map { AudioMath.rmsDecibels(of: samples[$0..<($0 + frame)]) }
-        guard let loudest = levels.max() else { return nil }
+        measure(contour(input, sampleRate: inputRate, settings: settings), settings: settings)
+    }
 
+    public static func measure(_ frames: [Frame], settings: Settings = Settings()) -> Measurement? {
+        guard let loudest = frames.map(\.decibels).max() else { return nil }
         let needed = Int((settings.endingSeconds + settings.bodySeconds) / settings.hopSeconds)
-        var pitches: [Double] = []
-        for (start, level) in zip(starts, levels).reversed() where level >= loudest + settings.quietDecibels {
-            if let pitch = PitchTracker.frequency(of: samples[start..<(start + frame)], sampleRate: sampleRate) {
-                pitches.insert(pitch, at: 0)
-            }
-            if pitches.count >= needed { break }
-        }
+        let pitches = frames.filter { $0.decibels >= loudest + settings.quietDecibels }.compactMap(\.hz).suffix(needed)
         let endingCount = Int(settings.endingSeconds / settings.hopSeconds)
         guard pitches.count >= endingCount + settings.minimumFrames else { return nil }
         let ending = percentile(0.8, of: pitches.suffix(endingCount))
         let body = percentile(0.5, of: pitches.dropLast(endingCount))
         guard ending > 0, body > 0 else { return nil }
         return Measurement(bodyHz: body, endingHz: ending)
+    }
+
+    /// Level and pitch of every frame in the last `analysisSeconds` of the recording.
+    public static func contour(_ input: [Float], sampleRate inputRate: Double, settings: Settings = Settings()) -> [Frame] {
+        let tail = Array(input.suffix(Int(settings.analysisSeconds * inputRate)))
+        // Speech pitch sits far below 4 kHz, so half of 16 kHz loses nothing and quarters the work.
+        let (samples, sampleRate) = inputRate >= 16_000 ? (halved(tail), inputRate / 2) : (tail, inputRate)
+        let frame = Int(settings.frameSeconds * sampleRate), hop = Int(settings.hopSeconds * sampleRate)
+        guard frame > 0, hop > 0, samples.count >= frame else { return [] }
+        return stride(from: 0, through: samples.count - frame, by: hop).map { start in
+            let window = samples[start..<(start + frame)]
+            return Frame(
+                time: Double(start) / sampleRate,
+                decibels: AudioMath.rmsDecibels(of: window),
+                hz: PitchTracker.frequency(of: window, sampleRate: sampleRate)
+            )
+        }
     }
 
     private static func halved(_ samples: [Float]) -> [Float] {
