@@ -12,6 +12,14 @@ final class ListeningController {
     }
 
     private(set) var state: State = .off
+    /// Starts in a row that found the audio route still moving (see `MicrophoneError.formatChanged`).
+    @ObservationIgnored private var formatRetries = 0
+    /// Moving to AirPods' call connection took about a second on an iPhone 16 Pro.
+    private static let formatRetryLimit = 5
+    private static let formatRetryPause: Duration = .milliseconds(300)
+    /// The mics that could listen, and the one that is, as of the last start.
+    private(set) var micOptions: [MicSetup.Port] = []
+    private(set) var micInUse: MicSetup.Port?
 
     /// A finished message, with when the talking happened and how loud it was (see `AudioMath.speechLevel`),
     /// so phones in a shared conversation can tell which of them heard it closest.
@@ -30,7 +38,11 @@ final class ListeningController {
     /// Echo cancellation and which mic (see `MicSetup`). Takes effect on the next start or restart;
     /// `update(mic:)` restarts for it.
     @ObservationIgnored var mic = MicSetup() {
-        didSet { microphone.setup = mic }
+        didSet { applyMic() }
+    }
+    /// Chosen by swiping the mic orb (see `switchMic`); kept until the app quits. Wins over `mic.picked`.
+    @ObservationIgnored private var pickedMic: MicSetup.Port? {
+        didSet { applyMic() }
     }
 
     /// Sets `mic`, restarting the mic when it changed while listening.
@@ -38,6 +50,29 @@ final class ListeningController {
         guard mic != self.mic else { return }
         self.mic = mic
         if state != .off { restart(languages: languages) }
+    }
+
+    /// Switches to the next mic offered (see `MicSetup.next`), restarts listening on it, and says which.
+    func switchMic() {
+        guard state != .off, let next = MicSetup.next(after: micInUse, among: micOptions) else { return }
+        pickedMic = next
+        restart(languages: languages)
+        Announcer.say(Self.label(of: next))
+    }
+
+    /// The mic's name under the orb and in announcements.
+    static func label(of mic: MicSetup.Port) -> String {
+        switch mic {
+        case .builtIn: "iPhone mic"
+        case .worn: "Headphone mic"
+        case .other: "Other mic"
+        }
+    }
+
+    private func applyMic() {
+        var setup = mic
+        if let pickedMic { setup.picked = pickedMic }
+        microphone.setup = setup
     }
 
     /// True while the mic orb is held: everything heard is one message, ended by letting go (see `SpeechGate`).
@@ -101,11 +136,22 @@ final class ListeningController {
                     return
                 }
                 try begin(with: opened)
+                formatRetries = 0
                 state = .listening
                 Diagnostics.speech.info("listening \(Diagnostics.milliseconds(since: began)) ms after start")
             } catch {
                 for stream in opened { await stream.stop() }
                 guard run == self.run else { return }
+                if case MicrophoneError.formatChanged = error, formatRetries < Self.formatRetryLimit {
+                    formatRetries += 1
+                    Diagnostics.speech.info("mic format changed while starting; trying again")
+                    await teardown()
+                    try? await Task.sleep(for: Self.formatRetryPause)
+                    guard run == self.run else { return }
+                    restart(languages: languages)
+                    return
+                }
+                formatRetries = 0
                 Diagnostics.speech.error("couldn't start listening: \(String(describing: error), privacy: .public)")
                 await teardown()
                 state = .off
@@ -206,6 +252,8 @@ final class ListeningController {
         }
         microphone.onLost = { [weak self] loss in self?.lost(loss, in: run) }
         try microphone.start(into: router, format: format)
+        micOptions = microphone.micOptions
+        micInUse = microphone.micInUse
     }
 
     /// The mic stopped under a running session. After an interruption it stays off until the user turns

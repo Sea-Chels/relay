@@ -2,8 +2,9 @@ import RelayCore
 import SwiftUI
 
 /// The mic. A tap toggles open mic, listening for every seated language at once; the caption says which.
-/// Pressing and holding talks until letting go (see `MicPress`), a fallback for noisy places. Breathes
-/// while listening, pulses faster while someone is speaking.
+/// Pressing and holding talks until letting go (see `MicPress`), a fallback for noisy places. With
+/// headphones in, a sideways swipe, or the chip below, switches between the phone's mic and theirs.
+/// Breathes while listening, pulses faster while someone is speaking.
 struct MicOrb: View {
     let state: ListeningController.State
     let enabled: Bool
@@ -11,6 +12,9 @@ struct MicOrb: View {
     let toggle: () -> Void
     /// True when a hold starts, false when it's let go.
     let hold: (Bool) -> Void
+    /// The mic listening now, and a way to switch it; nil switch when there's nothing to switch to.
+    let micInUse: MicSetup.Port?
+    let switchMic: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animating = false
@@ -31,6 +35,8 @@ struct MicOrb: View {
         languages.removingDuplicates()
     }
 
+    private var canSwitchMic: Bool { isOn && switchMic != nil }
+
     var body: some View {
         VStack(spacing: 0) {
             orb
@@ -38,7 +44,30 @@ struct MicOrb: View {
                 .font(Theme.Typography.caption)
                 .foregroundStyle(isOn ? Theme.Palette.ink : Theme.Palette.muted)
                 .accessibilityHidden(true)
+            if canSwitchMic, let switchMic {
+                micChip(switchMic)
+            }
         }
+    }
+
+    private func micChip(_ switchMic: @escaping () -> Void) -> some View {
+        Button(action: switchMic) {
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: micInUse == .worn ? "headphones" : "iphone")
+                Text(micInUse.map(ListeningController.label) ?? "Mic")
+                Image(systemName: "arrow.left.arrow.right")
+                    .foregroundStyle(Theme.Palette.muted)
+            }
+            .font(Theme.Typography.caption)
+            .foregroundStyle(Theme.Palette.ink)
+            .padding(.horizontal, Theme.Spacing.m)
+            .padding(.vertical, Theme.Spacing.xs)
+            .background(Theme.Palette.card, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .touchTarget()
+        .accessibilityLabel(micInUse.map(ListeningController.label) ?? "Mic")
+        .accessibilityHint("Switches to the other mic")
     }
 
     private var orb: some View {
@@ -64,7 +93,11 @@ struct MicOrb: View {
         .contentShape(Circle())
         .opacity(isUsable ? 1 : Theme.Opacity.disabled)
         // One gesture for both: a Button would also fire its tap when a hold is let go.
-        .gesture(DragGesture(minimumDistance: 0).updating($touching) { _, touching, _ in touching = true })
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .updating($touching) { _, touching, _ in touching = true }
+                .onChanged { press.moved(dx: $0.translation.width, dy: $0.translation.height) }
+        )
         .allowsHitTesting(isUsable)
         // `touching` also resets when the system cancels the touch, so a hold is never left running.
         .onChange(of: touching) { _, down in down ? pressed() : released() }
@@ -84,6 +117,11 @@ struct MicOrb: View {
         )
         .accessibilityHint(isUsable ? "Or touch and hold to talk, and let go to finish" : "Finish offline setup first")
         .accessibilityAction { if isUsable { toggle() } }
+        .accessibilityActions {
+            if canSwitchMic, let switchMic {
+                Button("Switch mic", action: switchMic)
+            }
+        }
     }
 
     private func pressed() {
@@ -101,6 +139,7 @@ struct MicOrb: View {
         holdTimer = nil
         switch press.released() {
         case .toggle: toggle()
+        case .switchMic: if canSwitchMic { switchMic?() }
         case .endHold:
             holding = false
             hold(false)

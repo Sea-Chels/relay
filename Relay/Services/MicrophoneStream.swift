@@ -3,6 +3,9 @@ import RelayCore
 
 enum MicrophoneError: Error {
     case noInputDevice
+    /// The audio route moved between `prepare` and `start` (to AirPods' call connection, say), and with
+    /// it the mic's sample rate. Starting again picks up the new one.
+    case formatChanged
 }
 
 /// Owns the microphone. It is open only between `start` and `stop`; the orange dot shows exactly that.
@@ -22,10 +25,15 @@ final class MicrophoneStream {
     var setup = MicSetup()
     /// Set by `prepare`, from where sound is going then.
     private(set) var cancelsEcho = false
+    /// The mics that could listen, and the one that is, as of the last `start`.
+    private(set) var micOptions: [MicSetup.Port] = []
+    private(set) var micInUse: MicSetup.Port?
     /// Set between `start` and `stop` when `setup.readsAloud` is on.
     private(set) var voice: VoiceOutput?
 
-    private let engine = AVAudioEngine()
+    /// Made fresh by each `prepare`: an engine keeps the input format it first saw, so after a move to
+    /// AirPods' call connection (24 kHz) it still reported 48 kHz and the tap failed.
+    private var engine = AVAudioEngine()
     /// Registered only while the mic is open.
     private var observers: [any NSObjectProtocol] = []
 
@@ -35,10 +43,11 @@ final class MicrophoneStream {
         let session = AVAudioSession.sharedInstance()
         // A2DP is output only, for translations read into AirPods; HFP also offers their mic.
         var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
-        if setup.prefersWornMic { options.insert(.allowBluetoothHFP) }
+        if setup.allowsWornMic { options.insert(.allowBluetoothHFP) }
         try session.setCategory(.playAndRecord, mode: .spokenAudio, options: options)
         try session.setActive(true)
         chooseInput(in: session)
+        engine = AVAudioEngine()
         cancelsEcho = setup.cancelsEcho(output: session.currentRoute.outputs.map(Self.output))
         let input = engine.inputNode
         try input.setVoiceProcessingEnabled(cancelsEcho)
@@ -84,6 +93,12 @@ final class MicrophoneStream {
 
     func start(into router: UtteranceRouter, format: AVAudioFormat) throws {
         let input = engine.inputNode
+        // A tap in the wrong format raises an Objective-C exception, which Swift can't catch: the app dies.
+        // The hardware's format (the input bus) moves first; the node's output can still report the old one.
+        let hardware = input.inputFormat(forBus: 0)
+        guard hardware.sampleRate == format.sampleRate, hardware.channelCount == format.channelCount else {
+            throw MicrophoneError.formatChanged
+        }
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(router))
         if setup.readsAloud {
             let voice = try makeVoice()
@@ -97,7 +112,12 @@ final class MicrophoneStream {
             removeVoice()
             throw error
         }
-        let route = AVAudioSession.sharedInstance().currentRoute
+        let session = AVAudioSession.sharedInstance()
+        let route = session.currentRoute
+        micInUse = route.inputs.first.map(Self.port)
+        micOptions = MicSetup.options(
+            inputs: (session.availableInputs ?? []).map(Self.port), output: route.outputs.map(Self.output)
+        )
         Diagnostics.speech.info("""
             route: in \(route.inputs.map(\.portType.rawValue), privacy: .public), \
             out \(route.outputs.map(\.portType.rawValue), privacy: .public), echo cancellation \(self.cancelsEcho)

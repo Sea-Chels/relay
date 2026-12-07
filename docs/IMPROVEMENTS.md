@@ -169,6 +169,14 @@ OK. Each step's status is kept up to date here.
   - Phone log with AirPods, single phone: phone mic in, AirPods out, echo cancellation off, 0 messages
     heard while reading.
   - The linked path needs two phones; the checks are in `docs/two-phone-checks.md`.
+  - **Switching mics by hand:** with headphones in, swipe the mic orb sideways, or tap the mic chip
+    under it, to switch between the iPhone's mic and the headphones'. VoiceOver has a "Switch mic"
+    action, and each switch is announced. The headphones' mic hears only the wearer and drops the voice
+    to call quality, so it's a choice, not the default, on one phone.
+  - Switching crashed the app at first: moving to AirPods' call connection changes the mic to 24 kHz,
+    and a reused audio engine still reported 48 kHz. The engine is now made fresh for each start, and a
+    start that still finds the format moving tries again instead of crashing. On the phone, 6 of 6
+    switches settled after one or two restarts, with no crash.
 
 ## Phase 5: Looks
 

@@ -14,6 +14,13 @@ struct ConversationView: View {
     /// The message being corrected, if the edit sheet is up.
     @State private var editing: EditedMessage?
 
+    /// Nil when there's no other mic to switch to.
+    private var switchMic: (() -> Void)? {
+        let listener = model.listener
+        guard listener.micOptions.count > 1 else { return nil }
+        return { listener.switchMic() }
+    }
+
     /// Linked phones always use one chat: each phone is its owner's, so there's no one across the table.
     private var isSingleChat: Bool {
         model.settings.layout == .singleChat || model.link.isLinked
@@ -88,7 +95,8 @@ struct ConversationView: View {
                 .frame(height: Theme.Size.micGlow)
             MicOrb(
                 state: model.listener.state, enabled: model.canListen, languages: model.activeLanguages,
-                toggle: model.toggleListening, hold: model.holdToTalk
+                toggle: model.toggleListening, hold: model.holdToTalk, micInUse: model.listener.micInUse,
+                switchMic: switchMic
             )
         }
         .sheet(isPresented: $showingHistory) {
