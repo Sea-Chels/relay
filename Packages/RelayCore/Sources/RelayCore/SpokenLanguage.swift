@@ -22,7 +22,7 @@ public enum SpokenLanguage {
 }
 
 /// Whisper's own transcript of an utterance, used only when the sound is clearly one language but
-/// Apple's recognizer for it wrote no words.
+/// Apple's recognizer for it wrote no words or clearly too few.
 public struct WhisperReading: Sendable, Equatable {
     public let text: String
     /// Whisper's estimate that the clip holds no speech at all, 0...1.
@@ -37,11 +37,12 @@ public struct WhisperReading: Sendable, Equatable {
     }
 }
 
-/// Recovers short words Apple's recognizers drop as disfluencies ("oh", "okay", "음").
-public enum FillerRecovery {
+/// Whisper's transcript as a stand-in when Apple's recognizer for the spoken language failed: dropped
+/// fillers ("oh", "okay", "음") or a sentence it caught one word of.
+public enum WhisperFallback {
     public struct Limits: Sendable {
-        /// Fillers are short; on longer clips Whisper's small model is more likely to invent text.
-        public var maximumSpeechSeconds: TimeInterval = 3
+        /// On longer clips Whisper's small model is more likely to invent text.
+        public var maximumSpeechSeconds: TimeInterval = 6
         public var maximumNoSpeechProbability = 0.6
         public var minimumAverageLogProbability = -1.0
 
@@ -56,5 +57,15 @@ public enum FillerRecovery {
         else { return nil }
         let text = TranscriptText.tidy(TranscriptText.withoutSoundTags(reading.text))
         return TranscriptText.hasWords(text) ? text : nil
+    }
+
+    /// The fuller of a weak recognizer reading and Whisper's accepted text. Never worse than the reading.
+    public static func better(of weak: Hypothesis, and whisper: String?) -> Hypothesis {
+        guard let whisper, letters(in: whisper) > letters(in: weak.text) else { return weak }
+        return Hypothesis(language: weak.language, text: whisper, confidence: nil)
+    }
+
+    private static func letters(in text: String) -> Int {
+        text.unicodeScalars.filter(\.properties.isAlphabetic).count
     }
 }

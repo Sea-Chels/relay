@@ -64,6 +64,25 @@ import Testing
         #expect(decision == .wordless(.english))
     }
 
+    /// From the device, three times running: a whole English question, and the English recognizer wrote "you".
+    @Test func fragmentInTheSureLanguageIsWeak() {
+        let english = Hypothesis(language: .english, text: "you", confidence: 0.34)
+        let korean = Hypothesis(language: .korean, text: "유 원 투 고 투 더 마켓", confidence: 0.68)
+        let decision = LanguageResolver.decide(
+            [english, korean], speechSeconds: 1.0, spoken: [.english: 1.0, .korean: 0.0], plausibility: { _, _ in 0 }
+        )
+        #expect(decision == .weak(english))
+    }
+
+    /// Also from the device: a short but confident English reading is fine as it is.
+    @Test func confidentShortReadingIsNotWeak() {
+        let english = Hypothesis(language: .english, text: "Sounds good", confidence: 0.62)
+        let decision = LanguageResolver.decide(
+            [english], speechSeconds: 2.1, spoken: [.english: 0.99, .korean: 0.01], plausibility: { _, _ in 0 }
+        )
+        #expect(decision == .heard(english))
+    }
+
     @Test func laughterWithNoClearLanguageIsIgnored() {
         let korean = Hypothesis(language: .korean, text: "…", confidence: 0.88)
         let english = Hypothesis(language: .english, text: "", confidence: nil)
@@ -74,25 +93,32 @@ import Testing
     }
 }
 
-@Suite struct FillerRecoveryTests {
+@Suite struct WhisperFallbackTests {
     private func reading(_ text: String, noSpeech: Double = 0.1, logProbability: Double = -0.3) -> WhisperReading {
         WhisperReading(text: text, noSpeechProbability: noSpeech, averageLogProbability: logProbability)
     }
 
     @Test func acceptsAShortClearFiller() {
-        #expect(FillerRecovery.accept(reading(" Oh."), speechSeconds: 0.4) == "Oh.")
-        #expect(FillerRecovery.accept(reading("Okay, okay."), speechSeconds: 0.9) == "Okay, okay.")
+        #expect(WhisperFallback.accept(reading(" Oh."), speechSeconds: 0.4) == "Oh.")
+        #expect(WhisperFallback.accept(reading("Okay, okay."), speechSeconds: 0.9) == "Okay, okay.")
     }
 
     @Test func rejectsNoiseGuessesAndLongClips() {
-        #expect(FillerRecovery.accept(reading("Oh.", noSpeech: 0.8), speechSeconds: 0.4) == nil)
-        #expect(FillerRecovery.accept(reading("Thank you.", logProbability: -1.6), speechSeconds: 0.4) == nil)
-        #expect(FillerRecovery.accept(reading("Okay."), speechSeconds: 4) == nil)
+        #expect(WhisperFallback.accept(reading("Oh.", noSpeech: 0.8), speechSeconds: 0.4) == nil)
+        #expect(WhisperFallback.accept(reading("Thank you.", logProbability: -1.6), speechSeconds: 0.4) == nil)
+        #expect(WhisperFallback.accept(reading("Okay."), speechSeconds: 7) == nil)
+    }
+
+    @Test func keepsTheFullerOfReadingAndWhisper() {
+        let weak = Hypothesis(language: .english, text: "you", confidence: 0.34)
+        #expect(WhisperFallback.better(of: weak, and: "Do you want to go to the market?").text == "Do you want to go to the market?")
+        #expect(WhisperFallback.better(of: weak, and: "Hi") == weak)
+        #expect(WhisperFallback.better(of: weak, and: nil) == weak)
     }
 
     @Test func soundTagsAreNotWords() {
-        #expect(FillerRecovery.accept(reading("[LAUGHTER]"), speechSeconds: 1) == nil)
-        #expect(FillerRecovery.accept(reading("(laughs) Oh"), speechSeconds: 1) == "Oh")
-        #expect(FillerRecovery.accept(reading("*sigh*"), speechSeconds: 1) == nil)
+        #expect(WhisperFallback.accept(reading("[LAUGHTER]"), speechSeconds: 1) == nil)
+        #expect(WhisperFallback.accept(reading("(laughs) Oh"), speechSeconds: 1) == "Oh")
+        #expect(WhisperFallback.accept(reading("*sigh*"), speechSeconds: 1) == nil)
     }
 }

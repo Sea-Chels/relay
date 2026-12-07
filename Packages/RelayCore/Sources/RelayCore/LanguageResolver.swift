@@ -59,6 +59,9 @@ public enum LanguageResolver {
         /// The sound is clearly this language, but its recognizer wrote no words: usually a lone
         /// "oh" or "okay", which Apple's recognizers drop as disfluencies.
         case wordless(LanguageID)
+        /// The sound is clearly this reading's language, but the recognizer caught only a fragment
+        /// (on device: "you" for a whole question). Worth asking Whisper; keep this if it does no better.
+        case weak(Hypothesis)
         case nothing
     }
 
@@ -74,6 +77,9 @@ public enum LanguageResolver {
         public var spoken = 0.5
         /// An audio vote this sure, for a language whose recognizer wrote nothing, means a dropped filler word.
         public var wordlessSpoken = 0.8
+        /// A reading below both of these, in the language the audio vote is sure of, is a fragment.
+        public var weakCoverage = 0.5
+        public var weakConfidence = 0.5
 
         public init() {}
     }
@@ -117,9 +123,13 @@ public enum LanguageResolver {
         plausibility: (String, LanguageID) -> Double = plausibility(of:as:),
         weights: Weights = Weights()
     ) -> Decision {
-        if let spoken, let leader = SpokenLanguage.leader(of: spoken), leader.probability >= weights.wordlessSpoken,
-           !hypotheses.contains(where: { $0.language == leader.language && TranscriptText.hasWords($0.text) }) {
-            return .wordless(leader.language)
+        if let spoken, let leader = SpokenLanguage.leader(of: spoken), leader.probability >= weights.wordlessSpoken {
+            let reading = hypotheses.first { $0.language == leader.language && TranscriptText.hasWords($0.text) }
+            guard let reading else { return .wordless(leader.language) }
+            if coverage(of: reading, speechSeconds: speechSeconds) < weights.weakCoverage,
+               (reading.confidence ?? unknownConfidence) < weights.weakConfidence {
+                return .weak(reading)
+            }
         }
         let heard = resolve(
             hypotheses, speechSeconds: speechSeconds, spoken: spoken, plausibility: plausibility, weights: weights
