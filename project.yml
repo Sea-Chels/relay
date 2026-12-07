@@ -51,7 +51,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSupportsIndirectInputEvents: true
-        NSMicrophoneUsageDescription: Relay listens only while you hold the talk button, so it can transcribe and translate what you say. Audio never leaves this phone.
+        NSMicrophoneUsageDescription: Relay listens only while the mic is on, so it can transcribe and translate the conversation. Audio never leaves this phone.
         NSSpeechRecognitionUsageDescription: Relay turns speech into text on this phone so it can be translated. Nothing is sent to a server.
         ITSAppUsesNonExemptEncryption: false
         UIFileSharingEnabled: false
