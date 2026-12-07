@@ -21,9 +21,16 @@ jobs:
       - uses: actions/checkout@v5
       - name: Select Xcode
         run: sudo xcode-select -s "$XCODE_APP" && swift --version
+      # Separate steps with their own limits, under the job's: a hang fails one step and keeps the log,
+      # where the job timing out cancels it and GitHub drops the log.
+      - name: Build RelayCore tests
+        working-directory: Packages/RelayCore
+        timeout-minutes: 8
+        run: swift build --build-tests
       - name: Test RelayCore
         working-directory: Packages/RelayCore
-        run: swift test
+        timeout-minutes: 4
+        run: swift test --skip-build
 
   app-build:
     runs-on: macos-26
