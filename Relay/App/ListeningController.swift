@@ -177,7 +177,8 @@ final class ListeningController {
                 await Self.recoverFiller(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
             case .nothing: nil
             }
-            let finalRise = await rise
+            let intonation = await rise
+            let finalRise = intonation?.semitones
             let winner = decided.map {
                 Hypothesis(
                     language: $0.language,
@@ -186,7 +187,9 @@ final class ListeningController {
                 )
             }
             Diagnostics.speech.info("""
-                intonation: \(finalRise.map { String(format: "%+.1f semitones", $0) } ?? "unmeasured"), \
+                intonation: \(intonation.map {
+                    String(format: "%.0f → %.0f Hz, %+.1f semitones", $0.bodyHz, $0.endingHz, $0.semitones)
+                } ?? "unmeasured"), \
                 question mark \(winner?.text != decided?.text ? "added" : "unchanged")
                 """)
             Diagnostics.speech.info("""
@@ -199,8 +202,8 @@ final class ListeningController {
     }
 
     @concurrent
-    private static func finalRise(of samples: [Float]) async -> Double? {
-        Intonation.finalRise(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
+    private static func finalRise(of samples: [Float]) async -> Intonation.Measurement? {
+        Intonation.measure(samples, sampleRate: SpokenLanguageDetector.sampleRate)
     }
 
     private static func spokenVote(

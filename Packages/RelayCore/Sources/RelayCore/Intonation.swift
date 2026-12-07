@@ -3,7 +3,8 @@ import Foundation
 /// Pitch of voiced speech, by normalized autocorrelation. Small and dependency-free: good enough to
 /// see whether a voice rises at the end of a sentence, not for music.
 public enum PitchTracker {
-    public static let range: ClosedRange<Double> = 70...400
+    /// High enough for a high voice's question rise; a lower ceiling reads such a rise at half its pitch.
+    public static let range: ClosedRange<Double> = 70...700
     /// Below this normalized correlation a frame is noise or a consonant, not a voiced vowel.
     static let voicing = 0.6
 
@@ -47,8 +48,8 @@ public enum Intonation {
     public struct Settings: Sendable {
         public var frameSeconds = 0.04
         public var hopSeconds = 0.02
-        /// The sentence's ending: its last voiced stretch of this length…
-        public var endingSeconds = 0.3
+        /// The sentence's ending: its last voiced stretch of this length, about one syllable…
+        public var endingSeconds = 0.25
         /// …compared with the voiced speech just before it.
         public var bodySeconds = 0.8
         /// Frames quieter than this, relative to the loudest, are background and ignored.
@@ -58,9 +59,22 @@ public enum Intonation {
         public init() {}
     }
 
+    public struct Measurement: Sendable, Equatable {
+        /// Typical pitch of the speech before the ending, Hz.
+        public let bodyHz: Double
+        /// Near the top of the ending's pitch, Hz: a question's rise peaks at the very end, so a median would hide it.
+        public let endingHz: Double
+        /// Positive when the voice rises at the end.
+        public var semitones: Double { 12 * log2(endingHz / bodyHz) }
+    }
+
     /// Semitones the voice rises (positive) or falls over the sentence's ending, or nil when there
     /// isn't enough voiced speech to tell.
     public static func finalRise(of input: [Float], sampleRate inputRate: Double, settings: Settings = Settings()) -> Double? {
+        measure(input, sampleRate: inputRate, settings: settings)?.semitones
+    }
+
+    public static func measure(_ input: [Float], sampleRate inputRate: Double, settings: Settings = Settings()) -> Measurement? {
         // Speech pitch sits far below 4 kHz, so half of 16 kHz loses nothing and quarters the work.
         let (samples, sampleRate) = inputRate >= 16_000 ? (halved(input), inputRate / 2) : (input, inputRate)
         let frame = Int(settings.frameSeconds * sampleRate), hop = Int(settings.hopSeconds * sampleRate)
@@ -79,19 +93,20 @@ public enum Intonation {
         }
         let endingCount = Int(settings.endingSeconds / settings.hopSeconds)
         guard pitches.count >= endingCount + settings.minimumFrames else { return nil }
-        let ending = median(pitches.suffix(endingCount))
-        let body = median(pitches.dropLast(endingCount))
+        let ending = percentile(0.8, of: pitches.suffix(endingCount))
+        let body = percentile(0.5, of: pitches.dropLast(endingCount))
         guard ending > 0, body > 0 else { return nil }
-        return 12 * log2(ending / body)
+        return Measurement(bodyHz: body, endingHz: ending)
     }
 
     private static func halved(_ samples: [Float]) -> [Float] {
         stride(from: 0, to: samples.count - 1, by: 2).map { (samples[$0] + samples[$0 + 1]) / 2 }
     }
 
-    private static func median<C: Collection>(_ values: C) -> Double where C.Element == Double {
+    private static func percentile<C: Collection>(_ fraction: Double, of values: C) -> Double where C.Element == Double {
         let sorted = values.sorted()
-        return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+        guard !sorted.isEmpty else { return 0 }
+        return sorted[min(sorted.count - 1, Int(Double(sorted.count) * fraction))]
     }
 }
 

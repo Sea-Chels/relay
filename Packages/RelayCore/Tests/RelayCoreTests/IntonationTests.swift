@@ -35,6 +35,20 @@ private func voice(seconds: Double, sampleRate: Double = 16_000, pitch: (Double)
         #expect(rise > QuestionMark.risingSemitones)
     }
 
+    /// A higher voice whose question climbs past 400 Hz must not be read at half its pitch (a false fall).
+    @Test func highVoiceRisingPast400HzIsARise() throws {
+        let samples = voice(seconds: 1.0) { t in t < 0.75 ? 260 : 260 + (t - 0.75) / 0.25 * 240 }
+        let rise = try #require(Intonation.finalRise(of: samples, sampleRate: 16_000))
+        #expect(rise > QuestionMark.risingSemitones)
+    }
+
+    /// Korean questions often rise only on the last syllable, about 0.2 s.
+    @Test func riseOnTheLastSyllableOnlyCounts() throws {
+        let samples = voice(seconds: 0.8) { t in t < 0.6 ? 180 : 180 + (t - 0.6) / 0.2 * 100 }
+        let rise = try #require(Intonation.finalRise(of: samples, sampleRate: 16_000))
+        #expect(rise > QuestionMark.risingSemitones)
+    }
+
     @Test func fallingEndingIsNotARise() throws {
         let samples = voice(seconds: 1.5) { t in t < 1.2 ? 200 : 200 - (t - 1.2) / 0.3 * 60 }
         let rise = try #require(Intonation.finalRise(of: samples, sampleRate: 16_000))
