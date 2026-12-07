@@ -108,13 +108,13 @@ final class ListeningController {
         switch event {
         case .speechStarted:
             state = .hearing
-        case .speechEnded(let start, let end):
+        case .speechEnded(let start, let end, let speechSeconds):
             state = .listening
-            resolve(from: start, through: end)
+            resolve(from: start, through: end, speechSeconds: speechSeconds)
         }
     }
 
-    private func resolve(from start: TimeInterval, through end: TimeInterval) {
+    private func resolve(from start: TimeInterval, through end: TimeInterval, speechSeconds: TimeInterval) {
         let streams = self.streams
         let previous = resolving
         let run = run
@@ -133,10 +133,12 @@ final class ListeningController {
             for hypothesis in hypotheses {
                 Diagnostics.speech.info("""
                     candidate \(hypothesis.language.rawValue): chars \(hypothesis.text.count), \
-                    confidence \(hypothesis.confidence ?? -1, format: .fixed(precision: 2))
+                    confidence \(hypothesis.confidence ?? -1, format: .fixed(precision: 2)), \
+                    coverage \(LanguageResolver.coverage(of: hypothesis, speechSeconds: speechSeconds), format: .fixed(precision: 2)), \
+                    speech \(speechSeconds, format: .fixed(precision: 2))s
                     """)
             }
-            let winner = LanguageResolver.resolve(hypotheses)
+            let winner = LanguageResolver.resolve(hypotheses, speechSeconds: speechSeconds)
             Diagnostics.speech.info("resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)")")
             guard run == self.run, let winner else { return }
             onUtterance?(winner)

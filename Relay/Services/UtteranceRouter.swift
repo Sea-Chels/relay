@@ -18,7 +18,8 @@ final class UtteranceRouter: Sendable {
     /// Times are seconds since listening began, on the same clock as the timestamps sent to recognizers.
     enum Event: Sendable {
         case speechStarted
-        case speechEnded(start: TimeInterval, end: TimeInterval)
+        /// `speechSeconds` is talking time only: from detected onset to where the closing quiet began.
+        case speechEnded(start: TimeInterval, end: TimeInterval, speechSeconds: TimeInterval)
     }
 
     fileprivate struct State {
@@ -28,6 +29,7 @@ final class UtteranceRouter: Sendable {
         /// Seconds of mic audio seen so far; the timestamp of the next buffer.
         var clock: TimeInterval = 0
         var utteranceStart: TimeInterval = 0
+        var speechOnset: TimeInterval = 0
         /// Loudest level since the last once-a-second diagnostics line.
         var peakLevel = AudioMath.silenceDecibels
         var nextMeterLog: TimeInterval = 1
@@ -68,6 +70,7 @@ final class UtteranceRouter: Sendable {
                 state.sinks.forEach { $0.converter.reset() }
                 let preroll = state.preroll.drain()
                 state.utteranceStart = preroll.first?.time ?? time
+                state.speechOnset = time
                 preroll.forEach { state.deliver($0.buffer, at: $0.time) }
                 state.deliver(buffer, at: time)
                 let start = state.utteranceStart
@@ -77,7 +80,8 @@ final class UtteranceRouter: Sendable {
                 state.deliver(buffer, at: time)
                 let end = state.clock
                 Diagnostics.audio.info("speech ended at \(end, format: .fixed(precision: 2))s")
-                return .speechEnded(start: state.utteranceStart, end: state.clock)
+                let speechSeconds = max(0, end - state.speechOnset - state.detector.settings.hangover)
+                return .speechEnded(start: state.utteranceStart, end: end, speechSeconds: speechSeconds)
             case nil:
                 if state.detector.isSpeaking {
                     state.deliver(buffer, at: time)
