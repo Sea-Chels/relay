@@ -209,18 +209,24 @@ struct ShareView: View {
                     .foregroundStyle(Theme.Palette.muted)
             }
             ForEach(link.people, id: \.phone) { participant in
-                person(name: participant.name, language: participant.language)
+                person(name: participant.name, language: participant.language, isHost: participant.phone == link.hostPhone)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func person(name: String, language: LanguageID) -> some View {
+    /// A guest sees which person is hosting, to check they joined who they meant to.
+    private func person(name: String, language: LanguageID, isHost: Bool = false) -> some View {
         HStack(spacing: Theme.Spacing.s) {
             Image(systemName: "person.fill")
                 .foregroundStyle(Theme.Palette.muted)
                 .accessibilityHidden(true)
             Text(name).font(Theme.Typography.status)
+            if isHost {
+                Text("host")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.muted)
+            }
             Spacer()
             Text(language.info.nativeName)
                 .font(Theme.Typography.caption)

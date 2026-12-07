@@ -80,6 +80,12 @@ final class PeerLink: NSObject {
         }
     }
 
+    /// Guest only: the link ID of the phone hosting, so its owner can be pointed out.
+    var hostPhone: String? {
+        guard case .guest = role else { return nil }
+        return guests.admitted.first
+    }
+
     func host() {
         leave()
         let code = JoinCode.generate()
