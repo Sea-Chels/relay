@@ -34,6 +34,10 @@ final class MicrophoneStream {
     /// Made fresh by each `prepare`: an engine keeps the input format it first saw, so after a move to
     /// AirPods' call connection (24 kHz) it still reported 48 kHz and the tap failed.
     private var engine = AVAudioEngine()
+    /// What the tap was installed with, to tell a real route change from a passing configuration notice.
+    private var tappedFormat: AVAudioFormat?
+    private var inPlaceRestarts = 0
+    private static let inPlaceRestartLimit = 3
     /// Registered only while the mic is open.
     private var observers: [any NSObjectProtocol] = []
 
@@ -100,6 +104,8 @@ final class MicrophoneStream {
             throw MicrophoneError.formatChanged
         }
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(router))
+        tappedFormat = format
+        inPlaceRestarts = 0
         if setup.readsAloud {
             let voice = try makeVoice()
             self.voice = voice
@@ -167,6 +173,27 @@ final class MicrophoneStream {
 
     private func lost(_ loss: Loss) {
         guard !observers.isEmpty else { return }
+        let hardware = engine.inputNode.inputFormat(forBus: 0)
+        Diagnostics.speech.info("""
+            audio configuration changed: engine running \(self.engine.isRunning), \
+            \(hardware.sampleRate, format: .fixed(precision: 0)) Hz × \(hardware.channelCount), \
+            tapped \(self.tappedFormat?.sampleRate ?? 0, format: .fixed(precision: 0)) Hz
+            """)
+        // Turning on echo cancellation stops a new engine about 0.1 s after it starts. Rebuilding for that made
+        // another new engine, which stopped the same way, and listening never lasted longer than that. With the
+        // format unchanged, the same engine just starts again; only a few times, in case it keeps stopping.
+        if loss == .routeChanged, let tapped = tappedFormat, inPlaceRestarts < Self.inPlaceRestartLimit,
+           hardware.sampleRate == tapped.sampleRate, hardware.channelCount == tapped.channelCount {
+            inPlaceRestarts += 1
+            if engine.isRunning { return }
+            do {
+                try engine.start()
+                Diagnostics.speech.info("mic engine started again in place")
+                return
+            } catch {
+                Diagnostics.speech.error("mic engine didn't start again: \(String(describing: error), privacy: .public)")
+            }
+        }
         removeObservers()
         onLost?(loss)
     }
