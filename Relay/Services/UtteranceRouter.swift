@@ -17,7 +17,9 @@ final class UtteranceRouter: Sendable {
 
     /// Times are seconds since listening began, on the same clock as the timestamps sent to recognizers.
     enum Event: Sendable {
-        case speechStarted
+        /// `start` is where the utterance's audio begins, pre-roll included: recognizers' results for it
+        /// start there or later.
+        case speechStarted(start: TimeInterval)
         /// `speechSeconds` is talking time only: from detected `onset` to where the closing quiet began.
         /// `finalizeThrough` holds, per sink in order, the latest time that recognizer has audio for.
         /// `samples` is the utterance as 16 kHz mono audio.
@@ -102,7 +104,7 @@ final class UtteranceRouter: Sendable {
                 state.deliver(buffer, at: time)
                 let end = state.clock
                 Diagnostics.audio.info("speech ended at \(end, format: .fixed(precision: 2))s")
-                let speechSeconds = max(0, end - state.speechOnset - state.gate.detector.settings.hangover)
+                let speechSeconds = max(0, end - state.speechOnset - state.gate.closingQuiet)
                 return .speechEnded(
                     start: state.utteranceStart, onset: state.speechOnset, speechSeconds: speechSeconds,
                     finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
@@ -161,7 +163,7 @@ private extension UtteranceRouter.State {
         drained.forEach { deliver($0.buffer, at: $0.time) }
         let start = utteranceStart
         Diagnostics.audio.info("speech started at \(start, format: .fixed(precision: 2))s")
-        return .speechStarted
+        return .speechStarted(start: start)
     }
 
     func cutOff(by cause: String) -> UtteranceRouter.Event {

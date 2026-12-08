@@ -43,6 +43,8 @@ enum Theme {
         static let breathe: Animation = .easeInOut(duration: 1.4).repeatForever(autoreverses: true)
         static let speaking: Animation = .easeInOut(duration: 0.45).repeatForever(autoreverses: true)
         static let settle: Animation = .spring(response: 0.35, dampingFraction: 0.85)
+        /// Words of a sentence still being spoken, easing in as the recognizer revises them.
+        static let draft: Animation = .easeOut(duration: 0.25)
         static let glowScale: CGFloat = 1.18
         static let dotBounce: Animation = .easeInOut(duration: 0.5).repeatForever(autoreverses: true)
         static let dotStagger: Double = 0.15

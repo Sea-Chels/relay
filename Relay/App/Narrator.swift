@@ -5,6 +5,16 @@ import RelayCore
 @MainActor
 final class Narrator {
     let speaker = Speaker()
+    /// Set while someone is talking. Reading aloud waits until they stop: it deafens the mic (see
+    /// `ListeningController.isDeafened`), which would cut them off mid-thought.
+    var isHearing = false {
+        didSet { hearingChanged() }
+    }
+    /// Longer than the gap between sentences when someone talks on without pausing (see
+    /// `VoiceActivityDetector.Settings.breath`), so waiting readings start only once they've stopped.
+    private static let settle: Duration = .milliseconds(600)
+    private var waiting: [(text: String, language: LanguageID)] = []
+    private var release: Task<Void, Never>?
 
     /// `listening`: reading aloud is part of a live conversation, so it happens only while listening.
     func translated(
@@ -15,7 +25,7 @@ final class Narrator {
         if listening, ReadAloud.shouldRead(
             into: job.target, spokenBy: utterance.seat, at: utterance.spokenAt, now: .now, seats: seats, readAloud: readAloud
         ) {
-            speaker.speak(result.text, in: job.target)
+            read(result.text, in: job.target)
         } else if job.target == seats.near,
                   conversation.utterances.last(where: { $0.seat == .far })?.id == utterance.id {
             // VoiceOver users hold the near seat, so read out what the other person just said.
@@ -24,6 +34,30 @@ final class Narrator {
     }
 
     func stop() {
+        release?.cancel()
+        release = nil
+        waiting = []
         speaker.stop()
+    }
+
+    private func read(_ text: String, in language: LanguageID) {
+        guard isHearing || release != nil else { return speaker.speak(text, in: language) }
+        waiting.append((text, language))
+    }
+
+    private func hearingChanged() {
+        release?.cancel()
+        release = nil
+        guard !isHearing, !waiting.isEmpty else { return }
+        release = Task {
+            try? await Task.sleep(for: Self.settle)
+            guard !Task.isCancelled else { return }
+            release = nil
+            let readings = waiting
+            waiting = []
+            for reading in readings {
+                speaker.speak(reading.text, in: reading.language)
+            }
+        }
     }
 }

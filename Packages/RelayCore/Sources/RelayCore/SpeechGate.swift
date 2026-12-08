@@ -8,19 +8,46 @@ public struct SpeechGate: Sendable {
     /// A held utterance opens on the first audio after the press, so it never ends up with no audio
     /// (recognizers wait indefinitely to finalize audio they never got).
     private var heldIsOpen = false
+    /// The held utterance's talking time, quiet run and whether anything louder than the room came in:
+    /// a long hold is split at a breath into sentence-sized messages, like open mic.
+    private var heldFor: TimeInterval = 0
+    private var heldQuietFor: TimeInterval = 0
+    private var heldHeardSpeech = false
 
     public var isSpeaking: Bool { (isHeld && heldIsOpen) || detector.isSpeaking }
+    /// How much quiet closed the last utterance, so it can be left out of its talking time.
+    public private(set) var closingQuiet: TimeInterval = 0
 
     public init(detector: VoiceActivityDetector = VoiceActivityDetector()) {
         self.detector = detector
     }
 
     /// While held, the detector rests, so its noise floor doesn't learn the held speech as background.
+    /// It still sets what counts as quiet, for splitting a long hold at a breath.
     public mutating func process(level: Float, duration: TimeInterval) -> VoiceActivityDetector.Event? {
-        guard isHeld else { return detector.process(level: level, duration: duration) }
-        guard !heldIsOpen else { return nil }
-        heldIsOpen = true
-        return .started
+        guard isHeld else {
+            let event = detector.process(level: level, duration: duration)
+            if event == .ended { closingQuiet = detector.closingQuiet }
+            return event
+        }
+        guard heldIsOpen else {
+            heldIsOpen = true
+            (heldFor, heldQuietFor, heldHeardSpeech) = (0, 0, false)
+            return .started
+        }
+        let settings = detector.settings
+        heldFor += duration
+        let quiet = level < max(detector.noiseFloor + settings.holdMargin, settings.minimumLevel)
+        heldQuietFor = quiet ? heldQuietFor + duration : 0
+        heldHeardSpeech = heldHeardSpeech || !quiet
+        switch settings.shouldEnd(speaking: heldFor, quiet: heldQuietFor) {
+        case .tooLong?, .breath? where heldHeardSpeech:
+            heldIsOpen = false
+            closingQuiet = heldQuietFor
+            return .ended
+        default:
+            return nil
+        }
     }
 
     /// An utterance the detector is hearing carries on as the held one.
@@ -33,7 +60,7 @@ public struct SpeechGate: Sendable {
     /// `.ended` when letting go closes an utterance; nil when no audio came in while held.
     public mutating func release() -> VoiceActivityDetector.Event? {
         guard isHeld else { return nil }
-        defer { (isHeld, heldIsOpen) = (false, false) }
+        defer { (isHeld, heldIsOpen, closingQuiet) = (false, false, 0) }
         return heldIsOpen ? .ended : nil
     }
 

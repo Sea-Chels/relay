@@ -123,6 +123,7 @@ extension AppModel {
         if let text = value(after: "-debugSay") {
             let end = Date.now
             heard(ListeningController.Heard(
+                number: nil,
                 hypothesis: Hypothesis(
                     language: seatLanguages.near, text: text, confidence: value(after: "-debugConfidence").flatMap(Double.init)
                 ),
@@ -201,6 +202,7 @@ extension AppModel {
             let count = conversation.utterances.count
             let end = Date.now
             heard(ListeningController.Heard(
+                number: nil,
                 hypothesis: Hypothesis(language: seatLanguages.near, text: text, confidence: nil),
                 start: end.addingTimeInterval(-2), end: end, level: -25
             ))

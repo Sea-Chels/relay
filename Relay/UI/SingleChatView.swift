@@ -50,7 +50,16 @@ struct SingleChatView: View {
                             .id(utterance.id)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if model.listener.state == .hearing {
+                    ForEach(model.drafts.entries) { entry in
+                        let speaker = languages.seat(for: entry.draft.language) ?? .near
+                        DraftBubble(
+                            draft: entry.draft,
+                            languages: [entry.draft.language] + awaiting.filter { $0 != entry.draft.language },
+                            isOwn: speaker == .near, accent: Theme.accent(speaker), prompts: languages.near.info.prompts
+                        )
+                        .transition(.opacity)
+                    }
+                    if model.listener.state == .hearing && model.drafts.entries.isEmpty {
                         HearingIndicator(label: languages.near.info.prompts.listening).id(Self.bottomID)
                     } else {
                         Color.clear.frame(height: 1).id(Self.bottomID)
@@ -72,6 +81,9 @@ struct SingleChatView: View {
                 proxy.scrollTo(Self.bottomID, anchor: .bottom)
             }
             .onChange(of: model.listener.state) {
+                proxy.scrollTo(Self.bottomID, anchor: .bottom)
+            }
+            .onChange(of: model.drafts.entries) {
                 proxy.scrollTo(Self.bottomID, anchor: .bottom)
             }
         }

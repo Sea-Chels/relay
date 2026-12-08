@@ -12,6 +12,10 @@ enum TranscriptionError: Error {
 /// Audio arrives with timestamps; each utterance is read back by finalizing through its end time.
 /// With words to listen for, in a language that uses it, Apple's dictation model hears the same audio
 /// with the list and lends the listed words (see `WordList.merge`).
+/// While a sentence is being spoken, `draft(from:)` shows what a second, faster recognizer has made of it
+/// so far. Fast results come about five times a second instead of every four seconds, but are worse in
+/// noise (Korean at 10 dB: 5.2% errors against 2.7%), so messages never use them. It shares the analyzer:
+/// iOS refused a fourth one with two languages seated ("Maximum number of recognizers").
 /// iOS caps how many recognizers an app may hold, so there is exactly one of these per seated language.
 @MainActor
 final class LanguageStream {
@@ -31,6 +35,12 @@ final class LanguageStream {
     private var finalizedThrough: TimeInterval = 0
     private var dictated: [Piece] = []
     private var dictatedThrough: TimeInterval = 0
+    /// The fast reading: finished pieces, and its running guess at the words after them.
+    private var drafted: [Piece] = []
+    private var volatile: Piece?
+    private var draftResults: Task<Void, Never>?
+    /// Called when the draft may have changed.
+    var onDraftChanged: (() -> Void)?
     private var lastResultAt = ContinuousClock.now
     private var results: Task<Void, Never>?
     private var dictationResults: Task<Void, Never>?
@@ -84,8 +94,12 @@ final class LanguageStream {
             throw TranscriptionError.unsupportedLanguage(language)
         }
         let transcriber = transcriber(for: locale)
+        let drafter = SpeechTranscriber(
+            locale: locale, transcriptionOptions: [],
+            reportingOptions: [.volatileResults, .fastResults], attributeOptions: [.transcriptionConfidence]
+        )
         let dictation = await dictation(for: language, words: words)
-        let modules: [any SpeechModule] = [transcriber] + (dictation.map { [$0] } ?? [])
+        let modules: [any SpeechModule] = [drafter, transcriber] + (dictation.map { [$0] } ?? [])
         let analyzer = SpeechAnalyzer(
             modules: modules, options: .init(priority: .userInitiated, modelRetention: .processLifetime)
         )
@@ -113,6 +127,15 @@ final class LanguageStream {
                 }
             } catch {
                 // The stream ends with an error when the analyzer is cancelled; nothing to recover.
+            }
+        }
+        languageStream.draftResults = Task { [weak languageStream] in
+            do {
+                for try await result in drafter.results {
+                    languageStream?.receiveDraft(result)
+                }
+            } catch {
+                // Ends with an error on cancel, as above.
             }
         }
         if let dictation {
@@ -150,6 +173,8 @@ final class LanguageStream {
             \(timedOut ? " — TIMED OUT" : "")
             """)
         finals.removeAll { $0.start < end }
+        drafted.removeAll { $0.start < end }
+        if let volatile, volatile.start < end { self.volatile = nil }
         let text = pieces.reduce(into: AttributedString()) { $0 += $1.text }
         var heard = String(text.characters)
         if hasDictation {
@@ -168,6 +193,7 @@ final class LanguageStream {
         input.finish()
         await analyzer.cancelAndFinishNow()
         results?.cancel()
+        draftResults?.cancel()
         dictationResults?.cancel()
     }
 
@@ -183,6 +209,27 @@ final class LanguageStream {
         if result.isFinal {
             finals.append(Piece(start: result.range.start.seconds, text: result.text))
         }
+    }
+
+    private func receiveDraft(_ result: SpeechTranscriber.Result) {
+        let piece = Piece(start: result.range.start.seconds, text: result.text)
+        if result.isFinal {
+            drafted.append(piece)
+            if let volatile, volatile.start < result.range.end.seconds { self.volatile = nil }
+        } else {
+            volatile = piece
+        }
+        onDraftChanged?()
+    }
+
+    /// What has been heard of the utterance that began at `start`, finished pieces and the running guess.
+    /// Its confidence is the recognizer's own, which runs lower on guesses than on finished text.
+    func draft(from start: TimeInterval) -> Hypothesis {
+        let pieces = drafted.filter { $0.start >= start } + (volatile.map { $0.start >= start ? [$0] : [] } ?? [])
+        let text = pieces.reduce(into: AttributedString()) { $0 += $1.text }
+        return Hypothesis(
+            language: language, text: TranscriptText.tidy(String(text.characters)), confidence: Self.meanConfidence(of: text)
+        )
     }
 
     private func receiveDictation(_ result: DictationTranscriber.Result) {

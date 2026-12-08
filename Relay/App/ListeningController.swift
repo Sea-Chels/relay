@@ -12,7 +12,14 @@ final class ListeningController {
         case off, starting, listening, hearing
     }
 
-    private(set) var state: State = .off
+    private(set) var state: State = .off {
+        didSet {
+            guard (oldValue == .hearing) != (state == .hearing) else { return }
+            onHearingChanged?(state == .hearing)
+        }
+    }
+    /// True when someone starts talking, false when they stop or listening ends.
+    @ObservationIgnored var onHearingChanged: ((Bool) -> Void)?
     /// Starts in a row that found the audio route still moving (see `MicrophoneError.formatChanged`).
     @ObservationIgnored private var formatRetries = 0
     /// Moving to AirPods' call connection took about a second on an iPhone 16 Pro.
@@ -25,6 +32,8 @@ final class ListeningController {
     /// A finished message, with when the talking happened and how loud it was (see `AudioMath.speechLevel`),
     /// so phones in a shared conversation can tell which of them heard it closest.
     struct Heard {
+        /// The `onDraft` number this message finishes; nil when it had none.
+        let number: Int?
         let hypothesis: Hypothesis
         let start: Date
         let end: Date
@@ -32,6 +41,19 @@ final class ListeningController {
     }
 
     @ObservationIgnored var onUtterance: ((Heard) -> Void)?
+    /// The sentence being spoken, as recognized so far, numbered per sentence. Nil ends that sentence's
+    /// draft without a message (nothing usable was heard); a message ends it with `Heard.number`.
+    @ObservationIgnored var onDraft: ((Int, Hypothesis?) -> Void)?
+    /// The sentence being heard now, for its draft. Belongs to one `run`.
+    private struct Drafting {
+        let run: Int
+        let number: Int
+        let start: TimeInterval
+        let began = ContinuousClock.now
+        var language: LanguageID?
+    }
+    @ObservationIgnored private var drafting: Drafting?
+    @ObservationIgnored private var sentences = 0
     /// Set while Relay itself is speaking, so its voice isn't heard as a new message.
     @ObservationIgnored var isDeafened = false {
         didSet { router?.setDeafened(isDeafened) }
@@ -280,6 +302,9 @@ final class ListeningController {
         )
         let router = UtteranceRouter(sinks: sinks, recorder: recorder)
         streams = opened
+        for stream in opened {
+            stream.onDraftChanged = { [weak self] in self?.refreshDraft() }
+        }
         self.router = router
         router.setDeafened(isDeafened)
         router.setHeld(isHeld)
@@ -335,22 +360,44 @@ final class ListeningController {
     private func handle(_ event: UtteranceRouter.Event, of run: Int, since: Date) {
         let current = run == self.run
         switch event {
-        case .speechStarted:
-            if current { state = .hearing }
+        case .speechStarted(let start):
+            guard current else { return }
+            state = .hearing
+            sentences += 1
+            drafting = Drafting(run: run, number: sentences, start: start)
         case .speechEnded(let start, let onset, let speechSeconds, let finalizeThrough, let samples):
             if current { state = .listening }
+            let number = drafting?.run == run ? drafting?.number : nil
+            if number != nil { drafting = nil }
             let talkStart = since.addingTimeInterval(onset)
             resolve(
                 from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples,
-                talking: talkStart...talkStart.addingTimeInterval(speechSeconds), run: run
+                talking: talkStart...talkStart.addingTimeInterval(speechSeconds), run: run, number: number
             )
         }
+    }
+
+    /// Shows the recognizers' running guess at the sentence being spoken. Only Apple's recognizers guess
+    /// as they go; with higher accuracy, the sentence appears when it ends.
+    private func refreshDraft() {
+        guard let current = drafting, current.run == run, state == .hearing else { return }
+        let seconds = (ContinuousClock.now - current.began) / .seconds(1)
+        let readings = streams.map { $0.draft(from: current.start) }
+        guard let picked = DraftPicker.pick(readings, speechSeconds: seconds, current: current.language) else { return }
+        if current.language == nil {
+            Diagnostics.speech.info("""
+                first draft of sentence \(current.number) in \(picked.language.rawValue, privacy: .public), \
+                \(Diagnostics.milliseconds(since: current.began)) ms after it started
+                """)
+        }
+        drafting?.language = picked.language
+        onDraft?(current.number, picked)
     }
 
     /// `ends` lines up with `streams`: each recognizer is finalized through the audio it actually received.
     private func resolve(
         from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float],
-        talking: ClosedRange<Date>, run: Int
+        talking: ClosedRange<Date>, run: Int, number: Int?
     ) {
         let work = Array(zip(streams, ends))
         let languages = engine == .higherAccuracy ? self.languages : streams.map(\.language)
@@ -434,9 +481,12 @@ final class ListeningController {
                 resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
                 \(Diagnostics.milliseconds(since: began)) ms after speech ended
                 """)
-            guard let winner, run > discardedRun else { return }
+            guard let winner, run > discardedRun else {
+                if let number { onDraft?(number, nil) }
+                return
+            }
             onUtterance?(Heard(
-                hypothesis: winner, start: talking.lowerBound, end: talking.upperBound,
+                number: number, hypothesis: winner, start: talking.lowerBound, end: talking.upperBound,
                 level: AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
             ))
         }

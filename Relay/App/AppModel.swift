@@ -21,6 +21,7 @@ final class AppModel {
     let lock = AppLock()
     let welcome = WelcomeState()
     let joinLinks = JoinLinkInbox()
+    let drafts = LiveDrafts()
     var failedTranslations: Set<TranslationKey> { translations.failed }
     var canPolishKorean: Bool { translations.polishesKorean }
 
@@ -36,7 +37,8 @@ final class AppModel {
 
     init() {
         seatLanguages = Preferences.load(SeatLanguages.self, .seatLanguages) ?? .initial
-        listener.onUtterance = { [weak self] heard in self?.heard(heard) }
+        connectListening()
+        drafts.translate = { [translations] in await translations.preview($0, from: $1, to: $2) }
         link.onMessage = { [weak self] message in self?.received(message) }
         link.onPeerConnected = { [weak self] peer in self?.peerConnected(peer) }
         link.onDisconnected = { [weak self] in

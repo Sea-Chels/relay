@@ -77,6 +77,12 @@ final class TranslationRunner {
         }
     }
 
+    /// Translates a sentence still being spoken: no retry, polish or failure marking, since newer words
+    /// follow. It queues behind messages already waiting on the same pair, which keeps them first.
+    func preview(_ text: String, from source: LanguageID, to target: LanguageID) async -> String? {
+        try? await translator.translate(text, from: source, to: target)
+    }
+
     /// Drops the translator's sessions so the next jobs start on fresh ones.
     func reset() {
         translator.reset()

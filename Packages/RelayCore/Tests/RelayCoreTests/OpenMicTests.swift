@@ -82,7 +82,7 @@ private func feed(
             events += feed(&vad, level: -25, seconds: 0.3)
             events += feed(&vad, level: -60, seconds: 0.1)
         }
-        #expect(events == [.started, .ended, .started])
+        #expect(events == [.started, .ended, .started], "dips this short aren't breaths, so it runs to the limit")
     }
 
     @Test func ignoresUnusableInput() {

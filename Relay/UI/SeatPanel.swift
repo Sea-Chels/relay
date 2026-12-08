@@ -38,7 +38,15 @@ struct SeatPanel: View {
                             .id(line.id)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if model.listener.state == .hearing {
+                    ForEach(model.drafts.entries) { entry in
+                        let speaker = model.seatLanguages.seat(for: entry.draft.language) ?? .near
+                        DraftBubble(
+                            draft: entry.draft, languages: [language], isOwn: speaker == seat,
+                            accent: Theme.accent(speaker), prompts: prompts
+                        )
+                        .transition(.opacity)
+                    }
+                    if model.listener.state == .hearing && model.drafts.entries.isEmpty {
                         HearingIndicator(label: prompts.listening).id(Self.bottomID)
                     } else {
                         Color.clear.frame(height: 1).id(Self.bottomID)
@@ -69,6 +77,9 @@ struct SeatPanel: View {
             .onChange(of: model.listener.state) {
                 proxy.scrollTo(Self.bottomID, anchor: .bottom)
             }
+            .onChange(of: model.drafts.entries) {
+                proxy.scrollTo(Self.bottomID, anchor: .bottom)
+            }
         }
         .frame(maxHeight: .infinity)
     }
@@ -80,20 +91,10 @@ struct SeatPanel: View {
 /// words belong to is only decided once the sentence ends.
 struct HearingIndicator: View {
     let label: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var bouncing = false
 
     var body: some View {
         HStack(spacing: Theme.Spacing.s) {
-            HStack(spacing: Theme.Spacing.xs) {
-                ForEach(0..<3, id: \.self) { index in
-                    Circle()
-                        .fill(Theme.Palette.muted)
-                        .frame(width: Theme.Size.hearingDot, height: Theme.Size.hearingDot)
-                        .offset(y: bouncing && !reduceMotion ? -Theme.Size.hearingDot / 2 : 0)
-                        .animation(Theme.Motion.dotBounce.delay(Double(index) * Theme.Motion.dotStagger), value: bouncing)
-                }
-            }
+            HearingDots()
             Text(label)
                 .font(Theme.Typography.status)
                 .foregroundStyle(Theme.Palette.muted)
@@ -102,9 +103,28 @@ struct HearingIndicator: View {
         .padding(.vertical, Theme.Spacing.s)
         .background(Theme.Palette.card, in: Capsule())
         .frame(maxWidth: .infinity)
-        .onAppear { bouncing = true }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+}
+
+/// Three bouncing dots: someone is talking.
+struct HearingDots: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bouncing = false
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(Theme.Palette.muted)
+                    .frame(width: Theme.Size.hearingDot, height: Theme.Size.hearingDot)
+                    .offset(y: bouncing && !reduceMotion ? -Theme.Size.hearingDot / 2 : 0)
+                    .animation(Theme.Motion.dotBounce.delay(Double(index) * Theme.Motion.dotStagger), value: bouncing)
+            }
+        }
+        .onAppear { bouncing = true }
+        .accessibilityHidden(true)
     }
 }
 

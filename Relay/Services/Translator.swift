@@ -23,12 +23,16 @@ final class AppleTranslator: Translating {
     private var queues: [Pair: Task<Void, Never>] = [:]
 
     func translate(_ job: TranslationJob) async throws -> TranslationResult {
-        let pair = Pair(source: job.source, target: job.target)
+        let text = try await translate(job.text, from: job.source, to: job.target)
+        return TranslationResult(text: text, engine: .apple, quality: .draft)
+    }
+
+    func translate(_ text: String, from source: LanguageID, to target: LanguageID) async throws -> String {
+        let pair = Pair(source: source, target: target)
         let previous = queues[pair]
         let work = Task {
             await previous?.value
-            let response = try await session(for: pair).translate(job.text)
-            return TranslationResult(text: response.targetText, engine: .apple, quality: .draft)
+            return try await session(for: pair).translate(text).targetText
         }
         queues[pair] = Task { _ = await work.result }
         return try await work.value
