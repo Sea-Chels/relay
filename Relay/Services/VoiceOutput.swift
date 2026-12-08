@@ -24,7 +24,9 @@ final class VoiceOutput: @unchecked Sendable {
             }
             return converters[buffer.format]?.convert(buffer)
         }
-        guard let converted, converted.frameLength > 0 else { return false }
+        // Playing a node that's off its engine, or on a stopped one, raises an Objective-C exception
+        // Swift can't catch. Listening can stop or restart while a reading's buffers are still coming.
+        guard let converted, converted.frameLength > 0, player.engine?.isRunning == true else { return false }
         player.scheduleBuffer(converted, completionCallbackType: .dataPlayedBack) { _ in played() }
         if !player.isPlaying { player.play() }
         return true
