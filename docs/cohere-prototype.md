@@ -1,6 +1,6 @@
 # Cohere Transcribe 2 Nano on the iPhone: prototype plan
 
-**Status:** planned. Runs after the improvement cycle (`docs/IMPROVEMENTS.md`) is finished.
+**Status:** in progress. Step 1 done with MLX Swift; the Core ML proof is deferred (see step 1).
 **Why:** the Mac benchmark (`docs/benchmarks/speech-apple-vs-cohere-transcribe.md`) found Cohere Nano
 clearly more accurate than Apple's recognizer:
 - English: 4.5% vs 8.9% word errors.
@@ -38,6 +38,34 @@ Two candidates; build the smallest proof for each, and keep the one that's faste
 | Risk | GPU use costs battery while listening | Some layers may not run on the Neural Engine |
 
 **Done when:** one Korean and one English clip transcribe on the phone with the same text the Mac gave.
+
+**Result (2026-12-07): MLX Swift works, and matches the Mac exactly.**
+- `Packages/CohereTranscribe` ports mlx-audio 0.6.10's `cohere_asr_v2` to MLX Swift 0.33.0: the audio front
+  end, the Conformer encoder, the Transformer decoder with its cache, and enough of the tokenizer to decode.
+  About 550 lines. Not linked into Relay.
+- It loads the 4-bit build directly (`Scripts/fetch-cohere.sh` makes it; the conversion is reproducible,
+  byte for byte, and checked against `Probe/checksums.sha256`).
+- Test clips: one English sentence (4.5 s, `say -v Samantha`) and one Korean (5.0 s, `say -v Yuna`), each
+  with a name or a number in it.
+- Same text as mlx-audio in Python on both, on the Mac and on the phone.
+
+| Where | Build | English, 4.5 s | Korean, 5.0 s | Load | Peak memory |
+|---|---|---|---|---|---|
+| Mac, M3 Pro | Python, mlx-audio | 58 ms | 66 ms | | |
+| Mac, M3 Pro | Swift port, Release | 55 ms | 66 ms | 227 ms | |
+| iPhone 16 Pro | Swift port, Release (`Probe`) | 103 ms median (first 146) | 203 ms median (first 251) | 147 ms | 356 MB |
+
+- Times are the median of 5 runs after a warm-up; the first run after loading is slower.
+- The phone is well inside step 5's latency target (median ≤ 500 ms for 10 s of speech) on these clips,
+  and inside the memory target (≤ 0.6 GB).
+- **Core ML not tried yet.** MLX already meets the speed and memory targets, so the Core ML proof (a
+  conversion with `coremltools`, plus a hand-written decoder loop) only pays off if MLX's GPU use fails
+  step 5's battery or heat targets. Run step 5's battery test on MLX first, and try Core ML only if it
+  misses.
+- Building MLX needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+- To rerun: `Scripts/fetch-cohere.sh`, then `xcodegen` in `Packages/CohereTranscribe/Probe` and run the
+  CohereProbe scheme (Release) on the phone. Its log says, per clip, whether the text matched the Mac's
+  and how long it took; never the text itself. On the Mac, the `cohere-cli` scheme prints the text.
 
 ### 2. Package the model
 

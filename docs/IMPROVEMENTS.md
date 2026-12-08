@@ -221,8 +221,10 @@ OK. Each step's status is kept up to date here.
 
 ## After the cycle
 
-### Cohere Transcribe 2 Nano on the iPhone. Status: planned
+### Cohere Transcribe 2 Nano on the iPhone. Status: in progress (step 1 of 6 done)
 - The Mac benchmark found it clearly more accurate than Apple's recognizer
   (`docs/benchmarks/speech-apple-vs-cohere-transcribe.md`).
 - The phone prototype and its benchmarks are stepped out in `docs/cohere-prototype.md`: speed, accuracy
   on real conversation, and battery. Switch only if it holds up on the phone and its gaps are closed.
+- Step 1: an MLX Swift port runs on the iPhone with the Mac's exact text, at about 0.1–0.2 s for a
+  5-second clip and 356 MB peak.

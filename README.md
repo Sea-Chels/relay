@@ -137,6 +137,8 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   ColorTheme.swift          the color themes, by role, and WCAG contrast math
   PersonColor.swift         the color each person picks, in a shade fitted to every theme
 Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
+Packages/CohereTranscribe/   prototype only, not in the app: Cohere Transcribe 2 Nano on MLX Swift, with a
+                            Mac CLI and an iPhone probe (docs/cohere-prototype.md; model via Scripts/fetch-cohere.sh)
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution
