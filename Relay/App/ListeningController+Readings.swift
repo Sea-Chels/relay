@@ -76,6 +76,16 @@ extension ListeningController {
         max(0, Int(seconds * SpokenLanguageDetector.sampleRate))
     }
 
+    /// Where to start Whisper's clip after a change of speaker: the quiet moment between the voices near
+    /// `change.at` (see `LanguageSwitch.Settings.handoverBefore`), or the change itself when there's no audio there.
+    static func handover(_ change: LanguageSwitch.Change, start: TimeInterval, samples: [Float]) -> Int {
+        let settings = LanguageSwitch.Settings(), at = change.at - start
+        return AudioMath.quietestMoment(
+            in: samples, sampleRate: SpokenLanguageDetector.sampleRate,
+            from: at - settings.handoverBefore, to: at + settings.handoverAfter
+        ) ?? sampleIndex(at)
+    }
+
     /// The words after a change of speaker (see `LanguageSwitch`): nil unless the language ID hears another
     /// seated language there. Its recognizer's words when it caught them, otherwise Whisper's; a confirmed
     /// change whose words neither caught still ends the first person's message at the change.
@@ -102,7 +112,14 @@ extension ListeningController {
             Diagnostics.speech.info("words after the change from the \(language.rawValue) recognizer")
             return .some(heard)
         }
-        let whispered = await whisperReading(detectorLoad, samples: tail, language: language, speechSeconds: seconds)
+        let quiet = Array(samples.dropFirst(handover(change, start: start, samples: samples)))
+        var whispered = await whisperReading(
+            detectorLoad, samples: quiet, language: language,
+            speechSeconds: Double(quiet.count) / SpokenLanguageDetector.sampleRate
+        )
+        if whispered == nil, quiet.count != tail.count {
+            whispered = await whisperReading(detectorLoad, samples: tail, language: language, speechSeconds: seconds)
+        }
         return .some(whispered.map { Hypothesis(language: language, text: $0, confidence: nil) })
     }
 
@@ -115,8 +132,13 @@ extension ListeningController {
               let reading = try? await detector.transcribe(samples, as: language)
         else { return nil }
         let text = WhisperFallback.accept(reading, speechSeconds: speechSeconds)
+        let untagged = TranscriptText.withoutSoundTags(reading.text)
+        let shape = """
+            raw \(reading.text.count) chars\(TranscriptText.hasWords(untagged) ? "" : ", no words outside sound tags")\
+            \(TranscriptText.loops(untagged) ? ", loops" : "")
+            """
         Diagnostics.speech.info("""
-            whisper fallback in \(language.rawValue): \(text == nil ? "rejected" : "\(text?.count ?? 0) chars"), \
+            whisper fallback in \(language.rawValue): \(text == nil ? "rejected" : "\(text?.count ?? 0) chars"), \(shape), \
             no-speech \(reading.noSpeechProbability, format: .fixed(precision: 2)), \
             log-prob \(reading.averageLogProbability, format: .fixed(precision: 2))
             """)

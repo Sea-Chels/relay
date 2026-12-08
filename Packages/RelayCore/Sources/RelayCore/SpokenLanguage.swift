@@ -56,7 +56,7 @@ public enum WhisperFallback {
               reading.averageLogProbability >= limits.minimumAverageLogProbability
         else { return nil }
         let text = TranscriptText.tidy(TranscriptText.withoutSoundTags(reading.text))
-        return TranscriptText.hasWords(text) ? text : nil
+        return TranscriptText.hasWords(text) && !TranscriptText.loops(text) ? text : nil
     }
 
     /// The fuller of a weak recognizer reading and Whisper's accepted text. Never worse than the reading.

@@ -18,6 +18,20 @@ public enum AudioMath {
         return max(silenceDecibels, 10 * log10(meanSquare))
     }
 
+    /// The sample at the middle of the quietest 50 ms between `from` and `to` (seconds into `samples`): where one
+    /// voice most likely handed over to the next. Nil when the stretch is shorter than one frame.
+    public static func quietestMoment(
+        in samples: [Float], sampleRate: Double, from: TimeInterval, to: TimeInterval
+    ) -> Int? {
+        let frame = max(1, Int(0.05 * sampleRate)), hop = max(1, Int(0.01 * sampleRate))
+        let first = max(0, Int(from * sampleRate)), last = min(samples.count - frame, Int(to * sampleRate))
+        guard first <= last else { return nil }
+        let start = stride(from: first, through: last, by: hop).min {
+            rmsDecibels(of: samples[$0..<($0 + frame)]) < rmsDecibels(of: samples[$1..<($1 + frame)])
+        }
+        return start.map { $0 + frame / 2 }
+    }
+
     /// How loud the talking in a message was, in dBFS: the 90th percentile of 30 ms frame levels. Unlike
     /// the overall RMS it ignores the silence padding a message carries, so two phones' readings of the
     /// same speech compare by distance from the speaker alone.

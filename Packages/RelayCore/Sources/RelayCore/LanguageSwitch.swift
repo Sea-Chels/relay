@@ -47,6 +47,13 @@ public enum LanguageSwitch {
         /// How far before the change a word of the second language may begin, since recognizers place
         /// word edges a little differently.
         public var overlap: TimeInterval = 0.25
+        /// Where to look for the quiet moment between the two voices for Whisper's clip, around the change found
+        /// from the words. Mostly after it: the first recognizer often turns unsure on its own last word, and
+        /// Whisper given a scrap of the first language invents or loops, while one given a clip missing its
+        /// first syllable reads the rest fine. Not much after it: a pause between the second person's words
+        /// is quiet too.
+        public var handoverBefore: TimeInterval = 0.2
+        public var handoverAfter: TimeInterval = 0.5
 
         public init() {}
     }
