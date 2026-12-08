@@ -38,6 +38,8 @@ final class ListeningController {
         let start: Date
         let end: Date
         let level: Float
+        /// True when the sentence before it was cut while the talking went on, so this one carries it on.
+        var continuesPrevious = false
     }
 
     @ObservationIgnored var onUtterance: ((Heard) -> Void)?
@@ -54,6 +56,8 @@ final class ListeningController {
     }
     @ObservationIgnored private var drafting: Drafting?
     @ObservationIgnored private var sentences = 0
+    /// Whether the last sentence of `run` was cut mid-talk.
+    @ObservationIgnored private var lastCut: (run: Int, midTalk: Bool)?
     /// Set while Relay itself is speaking, so its voice isn't heard as a new message.
     @ObservationIgnored var isDeafened = false {
         didSet { router?.setDeafened(isDeafened) }
@@ -365,14 +369,17 @@ final class ListeningController {
             state = .hearing
             sentences += 1
             drafting = Drafting(run: run, number: sentences, start: start)
-        case .speechEnded(let start, let onset, let speechSeconds, let finalizeThrough, let samples):
+        case .speechEnded(let start, let onset, let speechSeconds, let finalizeThrough, let samples, let continues):
+            let continuesPrevious = lastCut?.run == run && lastCut?.midTalk == true
+            lastCut = (run, continues)
             if current { state = .listening }
             let number = drafting?.run == run ? drafting?.number : nil
             if number != nil { drafting = nil }
             let talkStart = since.addingTimeInterval(onset)
             resolve(
                 from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples,
-                talking: talkStart...talkStart.addingTimeInterval(speechSeconds), run: run, number: number
+                talking: talkStart...talkStart.addingTimeInterval(speechSeconds), run: run, number: number,
+                continuesPrevious: continuesPrevious
             )
         }
     }
@@ -397,7 +404,7 @@ final class ListeningController {
     /// `ends` lines up with `streams`: each recognizer is finalized through the audio it actually received.
     private func resolve(
         from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float],
-        talking: ClosedRange<Date>, run: Int, number: Int?
+        talking: ClosedRange<Date>, run: Int, number: Int?, continuesPrevious: Bool
     ) {
         let work = Array(zip(streams, ends))
         let languages = engine == .higherAccuracy ? self.languages : streams.map(\.language)
@@ -487,7 +494,8 @@ final class ListeningController {
             }
             onUtterance?(Heard(
                 number: number, hypothesis: winner, start: talking.lowerBound, end: talking.upperBound,
-                level: AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
+                level: AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate),
+                continuesPrevious: continuesPrevious
             ))
         }
     }

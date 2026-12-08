@@ -14,7 +14,7 @@ final class AppModel {
     /// Saved conversations, newest first; filled by `loadHistory()` when the history screen opens.
     private(set) var history: [Conversation] = []
     private(set) var conversation = Conversation(createdAt: .now)
-    private(set) var notice: String?
+    var notice: String?
     let readiness = ReadinessModel()
     let listener = ListeningController()
     let link = PeerLink()
@@ -25,7 +25,7 @@ final class AppModel {
     var failedTranslations: Set<TranslationKey> { translations.failed }
     var canPolishKorean: Bool { translations.polishesKorean }
 
-    private let translations = TranslationRunner()
+    let translations = TranslationRunner()
     @ObservationIgnored private var store: ConversationStore?
     @ObservationIgnored private let saves = SaveQueue()
     @ObservationIgnored let narrator = Narrator()
@@ -34,6 +34,8 @@ final class AppModel {
     /// The latest language change's follow-up; a newer change cancels it.
     @ObservationIgnored private var languageChange: Task<Void, Never>?
     @ObservationIgnored private var heardLog = HeardLog()
+    /// The last message this phone heard, with its sentence number (see `ListeningController.onDraft`).
+    @ObservationIgnored private var lastHeard: (number: Int, id: UUID)?
 
     init() {
         seatLanguages = Preferences.load(SeatLanguages.self, .seatLanguages) ?? .initial
@@ -181,6 +183,7 @@ final class AppModel {
 
     func heard(_ heard: ListeningController.Heard) {
         let hypothesis = heard.hypothesis
+        if carryOn(heard) { return }
         let speakerName = settings.speakerName(linked: link.isLinked)
         let shared = SharedUtterance(
             id: UUID(), phone: link.phone.displayName, speakerName: speakerName,
@@ -197,8 +200,27 @@ final class AppModel {
             link.send(.utterance(shared))
             hideCrossTalk()
         }
+        lastHeard = heard.number.map { ($0, shared.id) }
         save()
         scheduleTranslations()
+    }
+
+    /// Adds a sentence cut mid-talk to the message it carries on, when it came straight after it from this
+    /// phone (see `Continuation`). Linked phones get the joined text as a correction.
+    private func carryOn(_ heard: ListeningController.Heard) -> Bool {
+        let rest = heard.hypothesis
+        guard heard.continuesPrevious, let number = heard.number, let last = lastHeard, last.number == number - 1,
+              let previous = conversation.utterances.last, previous.id == last.id,
+              Continuation.joins(previous, rest: rest.text, language: rest.language, at: heard.start),
+              let joined = conversation.extend(previous.id, with: rest.text, confidence: rest.confidence, endedAt: heard.end)
+        else { return false }
+        lastHeard = (number, previous.id)
+        Diagnostics.speech.info("carried a sentence on: \(joined.count) chars in all")
+        if link.isLinked {
+            link.send(.correction(Correction(id: previous.id, phone: link.phone.displayName, text: joined)))
+        }
+        retranslate(previous.id)
+        return true
     }
 
     /// Fixes a misheard message and translates it again; linked phones get the fix too.
@@ -223,7 +245,7 @@ final class AppModel {
     // MARK: Sharing
 
     /// How this phone introduces its owner to the others.
-    private var me: Participant {
+    var me: Participant {
         Participant(
             phone: link.phone.displayName, name: settings.name, language: seatLanguages.near, color: settings.personColor
         )
@@ -348,46 +370,6 @@ final class AppModel {
         )
     }
 
-    // MARK: Settings
-
-    func setName(_ name: String) {
-        let cleaned = AppSettings.cleanName(name)
-        guard cleaned != settings.name else { return }
-        settingsStore.update { $0.name = cleaned }
-        link.send(.hello(me))
-    }
-
-    func setPersonColor(_ color: PersonColor) {
-        settingsStore.update { $0.personColor = color }
-        link.send(.hello(me))
-    }
-
-    func setReadAloud(_ on: Bool, for seat: Seat) {
-        settingsStore.update { if on { $0.readAloud.insert(seat) } else { $0.readAloud.remove(seat) } }
-        listener.update(mic: micSetup)
-        if on, let missing = Speaker.missingVoiceNotice(for: seatLanguages[seat]) { notice = missing }
-    }
-
-    /// Applies to translations made from now on.
-    func setKoreanLevel(_ level: HonorificLevel) {
-        settingsStore.update { $0.koreanLevel = level }
-        translations.koreanLevel = level
-    }
-
-    /// `text`: as typed, one per line or separated by commas.
-    func setListenFor(_ text: String) {
-        let words = WordList.clean(text)
-        guard words != settings.listenFor else { return }
-        settingsStore.update { $0.listenFor = words }
-        listener.listenFor = words
-        if !words.isEmpty { readiness.prepareWordList(for: seatLanguages.all) }
-    }
-
-    func setRetention(_ retention: Retention) {
-        settingsStore.update { $0.retention = retention }
-        Task { await purgeExpired() }
-    }
-
     // MARK: History
 
     func loadHistory() async {
@@ -411,7 +393,7 @@ final class AppModel {
     }
 
     /// Deletes conversations past the retention period, including the one on screen if it has gone stale.
-    private func purgeExpired() async {
+    func purgeExpired() async {
         guard let store else { return }
         await flushSaves()
         do {

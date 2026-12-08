@@ -17,6 +17,8 @@ public struct SpeechGate: Sendable {
     public var isSpeaking: Bool { (isHeld && heldIsOpen) || detector.isSpeaking }
     /// How much quiet closed the last utterance, so it can be left out of its talking time.
     public private(set) var closingQuiet: TimeInterval = 0
+    /// True when the last utterance was cut while the talking went on (see `Continuation`).
+    public private(set) var endedMidTalk = false
 
     public init(detector: VoiceActivityDetector = VoiceActivityDetector()) {
         self.detector = detector
@@ -27,7 +29,10 @@ public struct SpeechGate: Sendable {
     public mutating func process(level: Float, duration: TimeInterval) -> VoiceActivityDetector.Event? {
         guard isHeld else {
             let event = detector.process(level: level, duration: duration)
-            if event == .ended { closingQuiet = detector.closingQuiet }
+            if event == .ended {
+                closingQuiet = detector.closingQuiet
+                endedMidTalk = detector.lastCut != .pause
+            }
             return event
         }
         guard heldIsOpen else {
@@ -44,6 +49,7 @@ public struct SpeechGate: Sendable {
         case .tooLong?, .breath? where heldHeardSpeech:
             heldIsOpen = false
             closingQuiet = heldQuietFor
+            endedMidTalk = true
             return .ended
         default:
             return nil
@@ -60,7 +66,7 @@ public struct SpeechGate: Sendable {
     /// `.ended` when letting go closes an utterance; nil when no audio came in while held.
     public mutating func release() -> VoiceActivityDetector.Event? {
         guard isHeld else { return nil }
-        defer { (isHeld, heldIsOpen, closingQuiet) = (false, false, 0) }
+        defer { (isHeld, heldIsOpen, closingQuiet, endedMidTalk) = (false, false, 0, false) }
         return heldIsOpen ? .ended : nil
     }
 
@@ -68,7 +74,7 @@ public struct SpeechGate: Sendable {
     /// when an utterance was cut off.
     public mutating func cutOff() -> Bool {
         let wasSpeaking = isSpeaking
-        (isHeld, heldIsOpen) = (false, false)
+        (isHeld, heldIsOpen, endedMidTalk) = (false, false, false)
         _ = detector.cutOff()
         return wasSpeaking
     }

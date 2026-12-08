@@ -22,10 +22,11 @@ final class UtteranceRouter: Sendable {
         case speechStarted(start: TimeInterval)
         /// `speechSeconds` is talking time only: from detected `onset` to where the closing quiet began.
         /// `finalizeThrough` holds, per sink in order, the latest time that recognizer has audio for.
-        /// `samples` is the utterance as 16 kHz mono audio.
+        /// `samples` is the utterance as 16 kHz mono audio. `continues` is true when it was cut while the
+        /// talking went on, so the next one carries on the same sentence (see `Continuation`).
         case speechEnded(
             start: TimeInterval, onset: TimeInterval, speechSeconds: TimeInterval,
-            finalizeThrough: [TimeInterval], samples: [Float]
+            finalizeThrough: [TimeInterval], samples: [Float], continues: Bool
         )
     }
 
@@ -108,7 +109,7 @@ final class UtteranceRouter: Sendable {
                 return .speechEnded(
                     start: state.utteranceStart, onset: state.speechOnset, speechSeconds: speechSeconds,
                     finalizeThrough: state.sinks.map(\.timeline.finalizableThrough),
-                    samples: state.recorder.samples
+                    samples: state.recorder.samples, continues: state.gate.endedMidTalk
                 )
             case nil:
                 if state.gate.isSpeaking {
@@ -172,7 +173,7 @@ private extension UtteranceRouter.State {
         return .speechEnded(
             start: utteranceStart, onset: speechOnset, speechSeconds: max(0, clock - speechOnset),
             finalizeThrough: sinks.map(\.timeline.finalizableThrough),
-            samples: recorder.samples
+            samples: recorder.samples, continues: false
         )
     }
 

@@ -27,7 +27,8 @@ public struct Utterance: Codable, Sendable, Equatable, Identifiable {
     public let seat: Seat
     public let sourceLanguage: LanguageID
     public internal(set) var sourceText: String
-    public let spokenAt: Date
+    /// When the talking ended; a sentence carried on (see `Continuation`) moves it to its latest part.
+    public internal(set) var spokenAt: Date
     /// The name of whoever said it, from their phone's settings; nil when it's unknown or unset.
     public let speakerName: String?
     /// Their color, from their phone's settings, sent with the name; nil when unknown or unset.
@@ -134,6 +135,22 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
         utterances[index].translations = [:]
         utterances[index].confidence = nil
         return cleaned
+    }
+
+    /// Adds the rest of a sentence to its message and drops the translations, so the whole sentence is
+    /// translated together. Returns the joined text, or nil when there's no such message.
+    @discardableResult
+    public mutating func extend(_ id: UUID, with rest: String, confidence: Double?, endedAt end: Date) -> String? {
+        guard let index = utterances.firstIndex(where: { $0.id == id }) else { return nil }
+        let first = utterances[index]
+        let joined = Continuation.join(first.sourceText, rest, language: first.sourceLanguage)
+        utterances[index].sourceText = joined
+        utterances[index].spokenAt = end
+        utterances[index].translations = [:]
+        utterances[index].confidence = Continuation.confidence(
+            first.confidence, first.sourceText.count, confidence, rest.count
+        )
+        return joined
     }
 
     /// False once the job's message is gone or was corrected after the job started: its result is stale.

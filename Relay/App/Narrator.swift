@@ -1,3 +1,4 @@
+import Foundation
 import RelayCore
 
 /// Voices new translations: read aloud for seats that turned it on (see `ReadAloud`), otherwise a
@@ -13,7 +14,8 @@ final class Narrator {
     /// Longer than the gap between sentences when someone talks on without pausing (see
     /// `VoiceActivityDetector.Settings.breath`), so waiting readings start only once they've stopped.
     private static let settle: Duration = .milliseconds(600)
-    private var waiting: [(text: String, language: LanguageID)] = []
+    /// A sentence carried on (see `Continuation`) is translated again whole; that replaces its first part here.
+    private var waiting: [(id: UUID, text: String, language: LanguageID)] = []
     private var release: Task<Void, Never>?
 
     /// `listening`: reading aloud is part of a live conversation, so it happens only while listening.
@@ -25,7 +27,7 @@ final class Narrator {
         if listening, ReadAloud.shouldRead(
             into: job.target, spokenBy: utterance.seat, at: utterance.spokenAt, now: .now, seats: seats, readAloud: readAloud
         ) {
-            read(result.text, in: job.target)
+            read(result.text, in: job.target, of: utterance.id)
         } else if job.target == seats.near,
                   conversation.utterances.last(where: { $0.seat == .far })?.id == utterance.id {
             // VoiceOver users hold the near seat, so read out what the other person just said.
@@ -40,9 +42,10 @@ final class Narrator {
         speaker.stop()
     }
 
-    private func read(_ text: String, in language: LanguageID) {
+    private func read(_ text: String, in language: LanguageID, of id: UUID) {
         guard isHearing || release != nil else { return speaker.speak(text, in: language) }
-        waiting.append((text, language))
+        waiting.removeAll { $0.id == id && $0.language == language }
+        waiting.append((id, text, language))
     }
 
     private func hearingChanged() {

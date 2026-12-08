@@ -49,6 +49,8 @@ public struct VoiceActivityDetector: Sendable {
     public private(set) var noiseFloor: Float
     /// How much quiet closed the last utterance: none when it was cut for running long.
     public private(set) var closingQuiet: TimeInterval = 0
+    /// Why the last utterance ended.
+    public private(set) var lastCut: Cut?
     private var loudFor: TimeInterval = 0
     private var quietFor: TimeInterval = 0
     private var speakingFor: TimeInterval = 0
@@ -83,6 +85,7 @@ public struct VoiceActivityDetector: Sendable {
             guard cut != nil else { return nil }
             isSpeaking = false
             closingQuiet = quietFor
+            lastCut = cut
             carryOn = cut == .pause ? 0 : settings.hangover
             // Cut mid-sound: the talking goes on, so the next utterance needs no fresh onset.
             loudFor = cut == .tooLong && quietFor == 0 ? settings.onset : 0
