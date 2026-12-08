@@ -42,9 +42,9 @@ Two candidates; build the smallest proof for each, and keep the one that's faste
 **Result (2026-12-07): MLX Swift works, and matches the Mac exactly.**
 - `Packages/CohereTranscribe` ports mlx-audio 0.6.10's `cohere_asr_v2` to MLX Swift 0.33.0: the audio front
   end, the Conformer encoder, the Transformer decoder with its cache, and enough of the tokenizer to decode.
-  About 550 lines. Not linked into Relay.
+  About 550 lines.
 - It loads the 4-bit build directly (`Scripts/fetch-cohere.sh` makes it; the conversion is reproducible,
-  byte for byte, and checked against `Probe/checksums.sha256`).
+  byte for byte, and checked against `Models/cohere-checksums.sha256`).
 - Test clips: one English sentence (4.5 s, `say -v Samantha`) and one Korean (5.0 s, `say -v Yuna`), each
   with a name or a number in it.
 - Same text as mlx-audio in Python on both, on the Mac and on the phone.
@@ -63,11 +63,39 @@ Two candidates; build the smallest proof for each, and keep the one that's faste
   step 5's battery or heat targets. Run step 5's battery test on MLX first, and try Core ML only if it
   misses.
 - Building MLX needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
-- To rerun: `Scripts/fetch-cohere.sh`, then `xcodegen` in `Packages/CohereTranscribe/Probe` and run the
-  CohereProbe scheme (Release) on the phone. Its log says, per clip, whether the text matched the Mac's
-  and how long it took; never the text itself. On the Mac, the `cohere-cli` scheme prints the text.
+- The phone probe app was removed once step 2 put the model in Relay itself. On the Mac, the `cohere-cli`
+  scheme prints the text: `cohere-cli Models/CohereNano en|ko|auto clip.wav …`.
 
-### 2. Package the model
+### 2. Package the model, and 3. fit it into the pipeline: done (2026-12-07), as an opt-in setting
+
+Settings → Speech recognition → **Higher accuracy** (`SpeechEngine`, off by default):
+- **Packaging:** bundled, like Whisper. `Scripts/fetch-cohere.sh` puts it in `Models/CohereNano`
+  (git-ignored, checked against `Models/cohere-checksums.sha256`). Builds without it still work and stay
+  on Standard. The app grows by about 350 MB. Background Assets hosted by Apple stays the option if
+  that size matters.
+- **Memory:** loaded only while the setting is on, and released with MLX's cache when it's turned off.
+- **Pipeline:** no Apple recognizers are opened. Each finished utterance's 16 kHz audio (already
+  recorded for Whisper) goes to Cohere once. It's told the only seated language, or Whisper's leading
+  vote, and the text's script picks the seated language (`CohereReading`). Intonation and question marks
+  work as before.
+- **Fallbacks:** Standard is used for Cantonese (Cohere has no Cantonese), when the model isn't in the
+  build, and in the simulator.
+- **Not yet:** confidence (so no "may be misheard" marks) and words to listen for. The Settings text says so.
+
+**On the iPhone 16 Pro (Release-optimized build, Mac `say` played to the phone across the room):**
+
+| Run | Apple, end of speech to text | Cohere, end of speech to text |
+|---|---|---|
+| 3 English sentences, warm | 367–412 ms | 218–289 ms |
+| English and Korean mixed, warm | | 218–277 ms (Korean read as Korean) |
+| First sentence after a fresh install | | 4.4 s (Whisper compiling at the same time) |
+
+- Word error rate on the 3 sentences was the same for both (17%). That's names and Cohere writing "7 15"
+  for "seven fifteen", not real-speech accuracy; step 5 measures that.
+- A lone "네." was told "English" by Whisper's vote and came out as an English word. Short turns are the
+  known weak spot (step 4).
+
+The original plan for steps 2 and 3:
 
 - Bundle the 4-bit build (about 350 MB) with a pinned revision and checksums, like Whisper. Or, if app
   size matters more, ship it as a Background Assets pack hosted by Apple.

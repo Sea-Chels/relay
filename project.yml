@@ -6,6 +6,8 @@ options:
     iOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en
+  # The optional model's folder must exist for the build to copy it, even when empty.
+  preGenCommand: mkdir -p Models/CohereNano
 
 settings:
   base:
@@ -23,6 +25,8 @@ packages:
   WhisperKit:
     url: https://github.com/argmaxinc/WhisperKit
     exactVersion: 1.1.1
+  CohereTranscribe:
+    path: Packages/CohereTranscribe
 
 targets:
   Relay:
@@ -35,10 +39,17 @@ targets:
       - path: Models/WhisperTiny
         type: folder
         buildPhase: resources
+      # Optional, from Scripts/fetch-cohere.sh (git-ignored): the "Higher accuracy" speech model. Left
+      # empty without it (see preGenCommand), and the setting then stays on Standard.
+      - path: Models/CohereNano
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: RelayCore
       - package: WhisperKit
         product: WhisperKit
+      - package: CohereTranscribe
+        product: CohereTranscribe
       - target: RelayControls
     configFiles:
       Debug: Config/Signing.xcconfig

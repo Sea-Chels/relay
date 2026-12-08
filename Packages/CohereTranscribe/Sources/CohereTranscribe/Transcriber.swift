@@ -62,4 +62,9 @@ public final class Transcriber {
         }
         return tokenizer.decode(tokens)
     }
+
+    /// Frees the GPU buffers MLX keeps for reuse; call after the last transcriber is released.
+    public static func releaseCache() {
+        Memory.clearCache()
+    }
 }

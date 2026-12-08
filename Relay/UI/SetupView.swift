@@ -30,6 +30,7 @@ struct SetupView: View {
                         .foregroundStyle(Theme.Palette.muted)
                     nameCard
                     wordsCard
+                    SpeechEngineCard()
                     if model.seatLanguages.all.contains(.korean) { koreanCard }
                     layoutCard
                     ThemeCard()

@@ -81,6 +81,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var colorTheme = ColorTheme.standard
     /// This phone's owner's color in shared conversations; nil until picked.
     public var personColor: PersonColor?
+    public var speechEngine = SpeechEngine.standard
 
     public static let maximumNameLength = 30
 
@@ -104,7 +105,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case layout, retention, name, readAloud, listenFor, koreanLevel, colorTheme, personColor
+        case layout, retention, name, readAloud, listenFor, koreanLevel, colorTheme, personColor, speechEngine
         /// Earlier versions stored a single "same direction" switch.
         case sameDirection
     }
@@ -122,6 +123,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         koreanLevel = (try? container.decodeIfPresent(HonorificLevel.self, forKey: .koreanLevel)) ?? .standard
         colorTheme = (try? container.decodeIfPresent(ColorTheme.self, forKey: .colorTheme)) ?? .standard
         personColor = try? container.decodeIfPresent(PersonColor.self, forKey: .personColor)
+        speechEngine = (try? container.decodeIfPresent(SpeechEngine.self, forKey: .speechEngine)) ?? .standard
         listenFor = WordList.clean(((try? container.decodeIfPresent([String].self, forKey: .listenFor)) ?? []).joined(separator: "\n"))
     }
 
@@ -135,5 +137,6 @@ public struct AppSettings: Codable, Sendable, Equatable {
         try container.encode(koreanLevel, forKey: .koreanLevel)
         try container.encode(colorTheme, forKey: .colorTheme)
         try container.encodeIfPresent(personColor, forKey: .personColor)
+        try container.encode(speechEngine, forKey: .speechEngine)
     }
 }

@@ -56,6 +56,7 @@ final class AppModel {
         narrator.speaker.output = { [weak self] in self?.listener.voice }
         listener.mic = micSetup
         listener.listenFor = settings.listenFor
+        listener.preferredEngine = settings.speechEngine
         translations.koreanLevel = settings.koreanLevel
     }
 

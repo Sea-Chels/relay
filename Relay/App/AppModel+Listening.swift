@@ -16,4 +16,10 @@ extension AppModel {
     var micSetup: MicSetup {
         MicSetup.choose(readAloud: settings.readAloud, linked: link.isLinked)
     }
+
+    /// Switching restarts listening when it's on (see `ListeningController.preferredEngine`).
+    func setSpeechEngine(_ engine: SpeechEngine) {
+        settingsStore.update { $0.speechEngine = engine }
+        listener.preferredEngine = engine
+    }
 }

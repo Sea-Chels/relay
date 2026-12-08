@@ -64,6 +64,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
 
 1. **Update Xcode** to 26+ from the Mac App Store.
 2. Fetch the language-detection model into the app: `Scripts/fetch-models.sh` (about 77 MB, pinned versions, every file checked against `Models/checksums.sha256`). Only this Mac contacts Hugging Face; users' phones never do.
+   Optional, for Settings → Speech recognition → Higher accuracy: `Scripts/fetch-cohere.sh` (about 350 MB; needs Python 3 and Xcode's Metal Toolchain, `xcodebuild -downloadComponent MetalToolchain`). Without it the app builds and that setting stays on Standard.
 3. Generate the project: `xcodegen` (repo root). `Relay.xcodeproj` is generated, so don't commit or hand-edit it; edit `project.yml` and re-run.
 4. **Signing:** create `Config/Local.xcconfig` (git-ignored) with your Team ID:
    ```
@@ -80,6 +81,7 @@ Speech recognition does not run in the Simulator. Test on a real device.
 | What | How |
 |---|---|
 | Speech → text | On-device `SpeechAnalyzer`. Audio is never recorded to disk or sent anywhere. |
+| Higher accuracy (optional) | Settings → Speech recognition: Cohere Transcribe 2 Nano (Apache-2.0) on MLX, shipped inside the app and run on this phone. Each sentence's audio stays in memory only; no network. |
 | Language detection | On-device Whisper model ([WhisperKit](https://github.com/argmaxinc/WhisperKit), MIT), shipped inside the app, that tells the seated languages apart by sound and writes out what the speech models drop or only half catch, from a lone "oh" to a sentence heard as one word. Each utterance's audio stays in memory only. |
 | Translation | On-device Apple Translation packs. |
 | Microphone | Open only while the mic orb is on (orange dot = listening). Off whenever the app leaves the screen. |
@@ -136,9 +138,9 @@ Packages/RelayCore/         pure Swift logic; builds and tests on a Mac with `sw
   MicPress.swift            a tap on the mic orb toggles open mic; a hold talks until let go
   ColorTheme.swift          the color themes, by role, and WCAG contrast math
   PersonColor.swift         the color each person picks, in a shade fitted to every theme
-Models/                     the bundled Whisper model (fetched by Scripts/fetch-models.sh, git-ignored)
-Packages/CohereTranscribe/   prototype only, not in the app: Cohere Transcribe 2 Nano on MLX Swift, with a
-                            Mac CLI and an iPhone probe (docs/cohere-prototype.md; model via Scripts/fetch-cohere.sh)
+Models/                     bundled models, git-ignored: Whisper (Scripts/fetch-models.sh) and the optional
+                            Cohere model for Higher accuracy (Scripts/fetch-cohere.sh)
+Packages/CohereTranscribe/   Cohere Transcribe 2 Nano on MLX Swift, plus a Mac CLI (docs/cohere-prototype.md)
 Relay/
   App/                      RelayApp (entry, privacy shield), AppModel (coordinator), Announcer (VoiceOver)
   App/ListeningController   open-mic orchestration: recognizers per language, resolution

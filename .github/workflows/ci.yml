@@ -41,6 +41,9 @@ jobs:
         run: sudo xcode-select -s "$XCODE_APP" && xcodebuild -version
       - name: Install XcodeGen
         run: brew install xcodegen
+      # MLX (the optional higher-accuracy speech model) compiles Metal shaders, which needs this download.
+      - name: Install the Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       # Saved only after the fetch below has checked every file against Models/checksums.sha256.
       - name: Cache the bundled model
         id: model

@@ -3,7 +3,8 @@ import Observation
 import RelayCore
 
 /// Open-mic listening. One long-lived recognizer per seated language hears every utterance, Whisper
-/// votes on the language from the sound, and `LanguageResolver` decides.
+/// votes on the language from the sound, and `LanguageResolver` decides. With "Higher accuracy" (see
+/// `SpeechEngine`), Cohere reads each finished sentence instead of Apple's recognizers.
 @MainActor
 @Observable
 final class ListeningController {
@@ -88,6 +89,17 @@ final class ListeningController {
         }
     }
 
+    /// The speech engine the user chose. Takes effect on the next start; listening restarts for it.
+    @ObservationIgnored var preferredEngine = SpeechEngine.standard {
+        didSet {
+            guard preferredEngine != oldValue else { return }
+            prepareAccurate()
+            if state != .off { restart(languages: languages) }
+        }
+    }
+    /// The engine this run listens with: `preferredEngine` when it can (see `SpeechEngine.effective`).
+    @ObservationIgnored private var engine = SpeechEngine.standard
+
     /// Where Relay's voice plays while listening with something read aloud; nil otherwise.
     var voice: VoiceOutput? { microphone.voice }
     /// Whether the mic is cancelling echo now (see `MicSetup.cancelsEcho(output:)`).
@@ -97,6 +109,8 @@ final class ListeningController {
     @ObservationIgnored private let microphone = MicrophoneStream()
     /// Loaded once and kept for the app's lifetime; nil value means loading failed.
     @ObservationIgnored private var detectorLoad: Task<SpokenLanguageDetector?, Never>?
+    /// Loaded only while higher accuracy is chosen, since it holds 350 MB; nil value means loading failed.
+    @ObservationIgnored private var accurateLoad: Task<AccurateTranscriber?, Never>?
     @ObservationIgnored private var streams: [LanguageStream] = []
     @ObservationIgnored private var router: UtteranceRouter?
     @ObservationIgnored private var events: Task<Void, Never>?
@@ -121,14 +135,17 @@ final class ListeningController {
         let unique = languages.removingDuplicates()
         self.languages = unique
         let words = listenFor
+        let engine = preferredEngine.effective(languages: unique, modelAvailable: AccurateTranscriber.isBundled())
+        self.engine = engine
         prepareDetector()
+        prepareAccurate()
         let previous = lifecycle
         lifecycle = Task {
             await previous?.value
             let began = ContinuousClock.now
             var opened: [LanguageStream] = []
             do {
-                for language in unique {
+                for language in unique where engine == .standard {
                     opened.append(try await LanguageStream.start(language, words: words))
                 }
                 guard run == self.run else {
@@ -138,7 +155,10 @@ final class ListeningController {
                 try begin(with: opened)
                 formatRetries = 0
                 state = .listening
-                Diagnostics.speech.info("listening \(Diagnostics.milliseconds(since: began)) ms after start")
+                Diagnostics.speech.info("""
+                    listening \(Diagnostics.milliseconds(since: began)) ms after start, \
+                    engine \(engine.rawValue, privacy: .public)
+                    """)
             } catch {
                 for stream in opened { await stream.stop() }
                 guard run == self.run else { return }
@@ -221,6 +241,29 @@ final class ListeningController {
                 return detector
             } catch {
                 Diagnostics.speech.error("spoken-language model failed to load: \(error.localizedDescription)")
+                return nil
+            }
+        }
+    }
+
+    /// Loads Cohere while higher accuracy is chosen and the app has it; releases it otherwise.
+    private func prepareAccurate() {
+        guard preferredEngine == .higherAccuracy, AccurateTranscriber.isBundled() else {
+            if accurateLoad != nil {
+                accurateLoad = nil
+                AccurateTranscriber.releaseCache()
+            }
+            return
+        }
+        guard accurateLoad == nil else { return }
+        accurateLoad = Task {
+            let began = ContinuousClock.now
+            do {
+                let transcriber = try await AccurateTranscriber.load()
+                Diagnostics.speech.info("higher-accuracy model loaded in \(Diagnostics.milliseconds(since: began)) ms")
+                return transcriber
+            } catch {
+                Diagnostics.speech.error("higher-accuracy model failed to load: \(error.localizedDescription)")
                 return nil
             }
         }
@@ -310,51 +353,58 @@ final class ListeningController {
         talking: ClosedRange<Date>, run: Int
     ) {
         let work = Array(zip(streams, ends))
-        let languages = streams.map(\.language)
+        let languages = engine == .higherAccuracy ? self.languages : streams.map(\.language)
+        let accurateLoad = engine == .higherAccuracy ? self.accurateLoad : nil
         let detectorLoad = self.detectorLoad
         let began = ContinuousClock.now
         let previous = resolving
         resolving = Task {
             async let vote = Self.spokenVote(detectorLoad, samples: samples, languages: languages)
             async let rise = Self.finalRise(of: samples)
-            let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in
-                for (stream, end) in work {
-                    group.addTask { try? await stream.reading(from: start, through: end) }
+            let decided: Hypothesis?
+            if let accurateLoad {
+                decided = await Self.accurateReading(accurateLoad, samples: samples, languages: languages, vote: await vote)
+                await previous?.value
+            } else {
+                let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in
+                    for (stream, end) in work {
+                        group.addTask { try? await stream.reading(from: start, through: end) }
+                    }
+                    var collected: [Hypothesis] = []
+                    for await hypothesis in group {
+                        if let hypothesis { collected.append(hypothesis) }
+                    }
+                    return collected
                 }
-                var collected: [Hypothesis] = []
-                for await hypothesis in group {
-                    if let hypothesis { collected.append(hypothesis) }
+                await previous?.value
+                for hypothesis in hypotheses {
+                    Diagnostics.speech.info("""
+                        candidate \(hypothesis.language.rawValue): chars \(hypothesis.text.count), \
+                        confidence \(hypothesis.confidence ?? -1, format: .fixed(precision: 2)), \
+                        coverage \(LanguageResolver.coverage(of: hypothesis, speechSeconds: speechSeconds), format: .fixed(precision: 2)), \
+                        speech \(speechSeconds, format: .fixed(precision: 2))s
+                        """)
                 }
-                return collected
-            }
-            await previous?.value
-            for hypothesis in hypotheses {
-                Diagnostics.speech.info("""
-                    candidate \(hypothesis.language.rawValue): chars \(hypothesis.text.count), \
-                    confidence \(hypothesis.confidence ?? -1, format: .fixed(precision: 2)), \
-                    coverage \(LanguageResolver.coverage(of: hypothesis, speechSeconds: speechSeconds), format: .fixed(precision: 2)), \
-                    speech \(speechSeconds, format: .fixed(precision: 2))s
-                    """)
-            }
-            let spoken = await vote
-            if let spoken {
-                let summary = spoken.sorted { $0.value > $1.value }
-                    .map { "\($0.key.rawValue) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")
-                Diagnostics.speech.info("spoken vote: \(summary)")
-            }
-            let decided: Hypothesis? = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
-            case .heard(let hypothesis): hypothesis
-            case .wordless(let language):
-                await Self.whisperReading(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
-                    .map { Hypothesis(language: language, text: $0, confidence: nil) }
-            case .weak(let reading):
-                WhisperFallback.better(
-                    of: reading,
-                    and: await Self.whisperReading(
-                        detectorLoad, samples: samples, language: reading.language, speechSeconds: speechSeconds
+                let spoken = await vote
+                if let spoken {
+                    let summary = spoken.sorted { $0.value > $1.value }
+                        .map { "\($0.key.rawValue) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")
+                    Diagnostics.speech.info("spoken vote: \(summary)")
+                }
+                decided = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
+                case .heard(let hypothesis): hypothesis
+                case .wordless(let language):
+                    await Self.whisperReading(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
+                        .map { Hypothesis(language: language, text: $0, confidence: nil) }
+                case .weak(let reading):
+                    WhisperFallback.better(
+                        of: reading,
+                        and: await Self.whisperReading(
+                            detectorLoad, samples: samples, language: reading.language, speechSeconds: speechSeconds
+                        )
                     )
-                )
-            case .nothing: nil
+                case .nothing: nil
+                }
             }
             let contour = await rise
             let intonation = Intonation.measure(contour)
@@ -386,55 +436,5 @@ final class ListeningController {
                 level: AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
             ))
         }
-    }
-
-    @concurrent
-    private static func finalRise(of samples: [Float]) async -> [Intonation.Frame] {
-        Intonation.contour(samples, sampleRate: SpokenLanguageDetector.sampleRate)
-    }
-
-    #if DEBUG
-    /// The pitch curve of the sentence's last voiced second and a half, for tuning: Hz per frame,
-    /// "·" for unvoiced, "_" for too quiet. Numbers only, never words.
-    private static func logContour(_ frames: [Intonation.Frame]) {
-        guard let loudest = frames.map(\.decibels).max() else { return }
-        let settings = Intonation.Settings()
-        let audible = frames.lastIndex { $0.decibels >= loudest + settings.quietDecibels } ?? frames.count - 1
-        let shown = frames.prefix(audible + 1).suffix(Int(1.5 / settings.hopSeconds))
-        let curve = shown.map { frame in
-            if frame.decibels < loudest + settings.quietDecibels { return "_" }
-            return frame.hz.map { String(Int($0.rounded())) } ?? "·"
-        }.joined(separator: " ")
-        Diagnostics.speech.info("pitch curve: \(curve, privacy: .public)")
-    }
-    #endif
-
-    private static func spokenVote(
-        _ detectorLoad: Task<SpokenLanguageDetector?, Never>?, samples: [Float], languages: [LanguageID]
-    ) async -> [LanguageID: Double]? {
-        guard !samples.isEmpty, let detector = await detectorLoad?.value else { return nil }
-        do {
-            return try await detector.probabilities(of: samples, among: languages)
-        } catch {
-            Diagnostics.speech.error("spoken vote failed: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    /// The sound was clearly `language` but its recognizer wrote nothing or a fragment: ask Whisper for the words.
-    private static func whisperReading(
-        _ detectorLoad: Task<SpokenLanguageDetector?, Never>?, samples: [Float], language: LanguageID,
-        speechSeconds: TimeInterval
-    ) async -> String? {
-        guard let detector = await detectorLoad?.value,
-              let reading = try? await detector.transcribe(samples, as: language)
-        else { return nil }
-        let text = WhisperFallback.accept(reading, speechSeconds: speechSeconds)
-        Diagnostics.speech.info("""
-            whisper fallback in \(language.rawValue): \(text == nil ? "rejected" : "\(text?.count ?? 0) chars"), \
-            no-speech \(reading.noSpeechProbability, format: .fixed(precision: 2)), \
-            log-prob \(reading.averageLogProbability, format: .fixed(precision: 2))
-            """)
-        return text
     }
 }

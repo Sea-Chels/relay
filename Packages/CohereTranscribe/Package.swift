@@ -1,7 +1,8 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-/// Prototype: Cohere Transcribe 2 Nano on MLX Swift (see docs/cohere-prototype.md). Not linked into the app.
+/// Cohere Transcribe 2 Nano on MLX Swift, behind the app's "Higher accuracy" speech setting
+/// (see docs/cohere-prototype.md). `cohere-cli` runs it on the Mac for benchmarks.
 let package = Package(
     name: "CohereTranscribe",
     platforms: [.iOS(.v18), .macOS(.v15)],

@@ -20,6 +20,8 @@ extension AppModel {
     /// in COLOR (blue, teal, green, violet, rose or orange), to show names and colors without a link.
     /// `-debugColorTheme THEME` (dusk, harbor, meadow or highContrast) switches the color theme two
     /// seconds after launch, to check every screen redraws in place.
+    /// `-debugSpeechEngine ENGINE` (standard or higherAccuracy) chooses the speech engine before any
+    /// listening flag runs; it stays chosen afterward.
     ///
     /// App lock: `-debugSetPin CODE` and `-debugSetEraseCode CODE` set them and lock the app;
     /// `-debugGuess CODE` (repeatable) enters a code on the lock screen and logs the answer.
@@ -154,6 +156,9 @@ extension AppModel {
         }
         if arguments.contains("-debugSetPin") || arguments.contains("-debugSetEraseCode") {
             lock.lock()
+        }
+        if let engine = value(after: "-debugSpeechEngine").flatMap(SpeechEngine.init(rawValue:)) {
+            setSpeechEngine(engine)
         }
         // Read-aloud would speak the translations of what's played; it's off for the run, then restored.
         let readAloudBefore = settings.readAloud
