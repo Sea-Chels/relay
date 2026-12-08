@@ -243,7 +243,6 @@ private struct LineBubble: View {
         .padding(isOwn ? .leading : .trailing, Theme.Spacing.xl * 2)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .accessibilityElement(children: .combine)
-        .textSelection(.enabled)
         .modifier(MessageActions(id: line.id, seat: line.seat, copyText: line.text))
     }
 

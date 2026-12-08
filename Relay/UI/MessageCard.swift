@@ -53,7 +53,6 @@ struct MessageCard: View {
         .padding(isNear ? .leading : .trailing, Theme.Spacing.xl * 2)
         .frame(maxWidth: .infinity, alignment: isNear ? .trailing : .leading)
         .accessibilityElement(children: .combine)
-        .textSelection(.enabled)
         .modifier(MessageActions(id: utterance.id, seat: utterance.seat, copyText: utterance.sourceText))
     }
 
