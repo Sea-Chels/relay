@@ -74,9 +74,12 @@ actor SpokenLanguageDetector {
 
     /// Whisper's transcript of a short clip in a known language.
     func transcribe(_ samples: [Float], as language: LanguageID) async throws -> WhisperReading? {
+        // WhisperKit's own first-word bar (-1.5) isn't in the original Whisper; it made the decoder stop before
+        // its first word on most short Korean clips it reads correctly without it. Over noise or quiet,
+        // Whisper writes only sound tags, which `WhisperFallback.accept` turns away.
         let options = DecodingOptions(
             language: language.info.whisperCode, temperatureFallbackCount: 0,
-            detectLanguage: false, skipSpecialTokens: true, withoutTimestamps: true
+            detectLanguage: false, skipSpecialTokens: true, withoutTimestamps: true, firstTokenLogProbThreshold: nil
         )
         let segments = try await whisper.transcribe(audioArray: samples, decodeOptions: options).flatMap(\.segments)
         guard !segments.isEmpty else { return nil }
