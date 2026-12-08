@@ -52,20 +52,23 @@ struct MicOrb: View {
 
     private func micChip(_ switchMic: @escaping () -> Void) -> some View {
         Button(action: switchMic) {
-            HStack(spacing: Theme.Spacing.xs) {
+            HStack(spacing: Theme.Spacing.s) {
                 Image(systemName: micInUse == .worn ? "headphones" : "iphone")
+                    .foregroundStyle(Theme.Palette.primary)
                 Text(micInUse.map(ListeningController.label) ?? "Mic")
                 Image(systemName: "arrow.left.arrow.right")
+                    .font(Theme.Icon.disclosure)
                     .foregroundStyle(Theme.Palette.muted)
             }
-            .font(Theme.Typography.caption)
+            .font(Theme.Typography.chip)
             .foregroundStyle(Theme.Palette.ink)
-            .padding(.horizontal, Theme.Spacing.m)
-            .padding(.vertical, Theme.Spacing.xs)
+            .padding(.horizontal, Theme.Spacing.l)
+            .frame(minHeight: Theme.Size.minTouchTarget)
             .background(Theme.Palette.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.Palette.ink.opacity(Theme.Opacity.hairline)))
         }
         .buttonStyle(.plain)
-        .touchTarget()
+        .padding(.top, Theme.Spacing.xs)
         .accessibilityLabel(micInUse.map(ListeningController.label) ?? "Mic")
         .accessibilityHint("Switches to the other mic")
     }

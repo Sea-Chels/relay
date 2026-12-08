@@ -20,23 +20,24 @@ struct WelcomeView: View {
 
     private var languages: some View {
         page {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                Image(systemName: "character.bubble")
-                    .font(Theme.Icon.hero)
-                    .foregroundStyle(Theme.Palette.primary)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 Text("Welcome to Relay")
-                    .font(Theme.Typography.title)
+                    .font(Theme.Typography.display)
                     .accessibilityAddTraits(.isHeader)
-                Text("Talk with someone in another language, face to face. Everything stays on this phone, and it works offline.")
+                Text("Lay your phone between you and talk. Each of you reads the other in your own language.")
                     .font(Theme.Typography.status)
                     .foregroundStyle(Theme.Palette.muted)
             }
-            VStack(spacing: Theme.Spacing.m) {
-                languageRow("You speak", seat: .near)
-                languageRow("They speak", seat: .far)
+            VStack(spacing: Theme.Spacing.l) {
+                FaceToFacePreview(languages: model.seatLanguages)
+                VStack(spacing: Theme.Spacing.xs) {
+                    languageRow("They speak", seat: .far)
+                    swapButton
+                    languageRow("You speak", seat: .near)
+                }
             }
             .card()
+            promises
         } action: {
             Button { showingDownloads = true } label: { buttonLabel("Continue") }
                 .buttonStyle(.borderedProminent)
@@ -44,11 +45,17 @@ struct WelcomeView: View {
     }
 
     private var downloads: some View {
-        let ready = model.readiness.report.isReadyOffline
+        let report = model.readiness.report
+        let ready = report.isReadyOffline
+        let done = report.requirements.filter { report.status(of: $0) == .ready }.count
         return page {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Image(systemName: ready ? "airplane.circle.fill" : "arrow.down.circle.fill")
+                    .font(Theme.Icon.hero)
+                    .foregroundStyle(ready ? Theme.Palette.success : Theme.Palette.primary)
+                    .accessibilityHidden(true)
                 Text(ready ? "Ready offline" : "Get ready for offline")
-                    .font(Theme.Typography.title)
+                    .font(Theme.Typography.display)
                     .accessibilityAddTraits(.isHeader)
                 Text(ready
                      ? "Everything is on this phone. You can switch to airplane mode."
@@ -56,6 +63,14 @@ struct WelcomeView: View {
                     .font(Theme.Typography.status)
                     .foregroundStyle(Theme.Palette.muted)
             }
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                ProgressView(value: Double(done), total: Double(max(report.requirements.count, 1)))
+                    .tint(ready ? Theme.Palette.success : Theme.Palette.primary)
+                Text("\(done) of \(report.requirements.count) ready")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.muted)
+            }
+            .accessibilityElement(children: .combine)
             RequirementsList()
                 .card()
         } action: {
@@ -80,6 +95,48 @@ struct WelcomeView: View {
         }
     }
 
+    /// Trades the two languages, for when the phone's owner set it up from the other side.
+    private var swapButton: some View {
+        Button {
+            let languages = model.seatLanguages
+            model.setLanguage(languages.far, for: .near)
+            model.setLanguage(languages.near, for: .far)
+            Announcer.say("You speak \(languages.far.info.englishName), they speak \(languages.near.info.englishName)")
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(Theme.Icon.toolbar)
+                .foregroundStyle(Theme.Palette.primary)
+                .frame(width: Theme.Size.minTouchTarget, height: Theme.Size.minTouchTarget)
+                .background(Theme.Palette.canvas, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("Swap languages")
+    }
+
+    /// What Relay promises, said once before anything is downloaded.
+    private var promises: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            promise("lock.fill", "Saved conversations stay on this phone, encrypted.")
+            promise("airplane", "Works in airplane mode once set up.")
+            promise("person.crop.circle.badge.xmark", "No account, and nothing is tracked.")
+        }
+        .padding(.horizontal, Theme.Spacing.xs)
+    }
+
+    private func promise(_ symbol: String, _ text: String) -> some View {
+        Label {
+            Text(text)
+                .font(Theme.Typography.status)
+                .foregroundStyle(Theme.Palette.ink)
+        } icon: {
+            Image(systemName: symbol)
+                .font(Theme.Icon.inline)
+                .foregroundStyle(Theme.Palette.primary)
+                .frame(width: Theme.Size.minTouchTarget)
+        }
+    }
+
     private func buttonLabel(_ title: String) -> some View {
         Text(title)
             .font(Theme.Typography.chip)
@@ -98,6 +155,7 @@ struct WelcomeView: View {
             action()
                 .tint(Theme.Palette.primary)
                 .padding(Theme.Spacing.l)
+                .background(Theme.Palette.canvas)
         }
         .background(Theme.Palette.canvas.ignoresSafeArea())
     }

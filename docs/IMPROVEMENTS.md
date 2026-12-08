@@ -57,7 +57,10 @@ OK. Each step's status is kept up to date here.
 - Your name is asked only the first time you share.
 - Everything else stays in Settings.
 - **Done when:** a fresh install reaches a working conversation in two screens; screenshots before and after.
-- **Later:** the screens work but look plain; give them a proper design pass (with 5.1's themes, say).
+- **Design pass (done, 2026-12-07):** the first screen opens on a live preview of the face-to-face layout,
+  each side greeting in the language picked for it (the other person's upside down). The two pickers
+  have a swap button between them, and Relay's three promises sit below. The download screen shows how
+  many items are ready. Checked in light, dark and the largest standard text size.
 - **Reinstalling starts fresh (done, with phase 2):** iOS keeps keychain items after the app is deleted, so a
   reinstall still asked for the old PIN. The first launch of a fresh install (no app data yet) now deletes
   Relay's keychain items; an update keeps them. A failed delete is retried on the next launch.
@@ -199,7 +202,8 @@ OK. Each step's status is kept up to date here.
   - Switching is live: the theme is a UIKit trait set on the window scene, so sheets follow too (an
     environment value set at the root didn't reach them). Checked on the simulator: every screen redrew
     2 s after a switch, with no relaunch.
-- **Later:** the mic-switch chip under the orb works but is small; enlarge it in the design pass.
+- **Mic-switch chip (done, 2026-12-07):** now full touch height, in the chip font, with an outline; not
+  yet seen on screen, because the simulator has only one mic.
 
 ### 5.2 Each person's color follows them. Status: done (two-phone check pending)
 - In a shared conversation, each person's chosen accent color travels with their introduction (`Participant`,

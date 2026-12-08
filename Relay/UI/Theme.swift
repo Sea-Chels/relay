@@ -104,8 +104,10 @@ enum Theme {
         static let status = Font.system(.footnote, design: .rounded).weight(.medium)
         static let code = Font.system(.title2, design: .monospaced).weight(.semibold)
         static let speaker = Font.system(.caption, design: .rounded).weight(.semibold)
+        /// A screen's one big heading.
+        static let display = Font.system(.largeTitle, design: .rounded).weight(.bold)
         /// The seat's language name, faint, in an empty half.
-        static let watermark = Font.system(.largeTitle, design: .rounded).weight(.bold)
+        static let watermark = display
     }
 
     /// SF Symbol sizes, by role.
