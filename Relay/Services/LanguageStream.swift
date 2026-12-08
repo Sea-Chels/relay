@@ -171,7 +171,7 @@ final class LanguageStream {
         Diagnostics.speech.info("""
             \(self.language.rawValue) reading \(start, format: .fixed(precision: 2))s-\(end, format: .fixed(precision: 2))s: \
             \(pieces.count) pieces (\(late) late), finalized-through \(self.finalizedThrough, format: .fixed(precision: 2))s\
-            \(timedOut ? " — TIMED OUT" : "")
+            \(timedOut ? " — TIMED OUT" : ""); \(Self.shapes(of: pieces), privacy: .public)
             """)
         finals.removeAll { $0.start < end }
         drafted.removeAll { $0.start < end }
@@ -212,6 +212,15 @@ final class LanguageStream {
             untimed = ""
         }
         return words
+    }
+
+    /// For logs: when each piece starts, how much audio it spans and how many characters it holds. Never the words.
+    private static func shapes(of pieces: [Piece]) -> String {
+        pieces.map { piece in
+            let span = piece.text.runs.compactMap { $0[AttributeScopes.SpeechAttributes.TimeRangeAttribute.self] }
+            let end = span.last.map { $0.end.seconds } ?? piece.start
+            return String(format: "%.1f-%.1f/%d", piece.start, end, piece.text.characters.count)
+        }.joined(separator: " ")
     }
 
     func stop() async {
