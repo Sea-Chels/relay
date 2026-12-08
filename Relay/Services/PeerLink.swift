@@ -5,10 +5,11 @@ import Synchronization
 
 /// The encrypted, offline link between phones in one conversation: Wi-Fi or Bluetooth directly between
 /// phones, no internet, no server. The host advertises under a random ID, only while its code is on
-/// screen, and connects only guests who present that code. A connected guest then introduces itself
-/// inside the encrypted session and waits until the host's owner lets them in; until then it gets
-/// nothing. Guests talk only to the host, which forwards everything between them. Names never appear
-/// in what's advertised to nearby devices, or in the invitation, which may not be encrypted.
+/// screen, and connects only guests who prove they have that code (see `JoinKey`: the code itself is
+/// never sent, and every message is sealed with a key made from it). A connected guest then introduces
+/// itself and waits until the host's owner lets them in; until then it gets nothing. Guests talk only to
+/// the host, which forwards everything between them. Names never appear in what's advertised to nearby
+/// devices, or in the invitation, which may not be encrypted.
 @MainActor
 @Observable
 final class PeerLink: NSObject {
@@ -68,9 +69,13 @@ final class PeerLink: NSObject {
     @ObservationIgnored private var advertiser: MCNearbyServiceAdvertiser?
     @ObservationIgnored private var browser: MCNearbyServiceBrowser?
     @ObservationIgnored private var joinDeadline: Task<Void, Never>?
-    /// What Multipeer's queue needs to answer an invitation on the spot: the code being shown and the
-    /// session to admit guests into. Set only while hosting.
-    @ObservationIgnored private let admission = Mutex<(code: String, session: MCSession)?>(nil)
+    /// What Multipeer's queue needs to answer an invitation on the spot: the key from the code being shown,
+    /// this host's link ID, and the session to admit guests into. Set only while hosting.
+    @ObservationIgnored private let admission = Mutex<(key: JoinKey, host: String, session: MCSession)?>(nil)
+    /// Made from the code once hosting or joining; seals and opens every message.
+    @ObservationIgnored private var key: JoinKey?
+    /// Host only: what the sharing screen asked for while the key was still being made.
+    @ObservationIgnored private var wantsAdvertising = false
     /// Hosts this guest has an invitation out to, by link ID. A second invitation while one is pending
     /// makes Multipeer drop both.
     @ObservationIgnored private var inviting: Set<String> = []
@@ -100,21 +105,34 @@ final class PeerLink: NSObject {
         let code = JoinCode.generate()
         session = makeSession()
         role = .hosting(code: code)
+        wantsAdvertising = true
         Diagnostics.link.info("hosting")
-        setAdvertising(true)
+        Task {
+            let key = await Self.key(for: code)
+            guard role == .hosting(code: code) else { return }
+            self.key = key
+            setAdvertising(wantsAdvertising)
+        }
+    }
+
+    /// Stretching the code takes a moment (see `JoinKey.iterations`), so it happens off the main actor.
+    @concurrent private static func key(for code: String) async -> JoinKey {
+        JoinKey(code: code)
     }
 
     /// Host only: nearby phones can find this one, and the code works, only while advertising. The
     /// sharing screen turns it on while the code is showing; people already in stay connected.
     func setAdvertising(_ on: Bool) {
-        guard case .hosting(let code) = role, let session else { return }
-        guard on != (advertiser != nil) else { return }
+        guard case .hosting = role, let session else { return }
+        wantsAdvertising = on
+        guard let key, on != (advertiser != nil) else { return }
         if on {
             let advertiser = MCNearbyServiceAdvertiser(peer: phone, discoveryInfo: nil, serviceType: Self.serviceType)
             advertiser.delegate = self
             advertiser.startAdvertisingPeer()
             self.advertiser = advertiser
-            admission.withLock { $0 = (code, session) }
+            let host = phone.displayName
+            admission.withLock { $0 = (key, host, session) }
         } else {
             admission.withLock { $0 = nil }
             advertiser?.stopAdvertisingPeer()
@@ -144,11 +162,16 @@ final class PeerLink: NSObject {
     func join(code: String) {
         leave()
         session = makeSession()
-        let browser = MCNearbyServiceBrowser(peer: phone, serviceType: Self.serviceType)
-        browser.delegate = self
-        browser.startBrowsingForPeers()
-        self.browser = browser
         role = .joining(code: code)
+        Task {
+            let key = await Self.key(for: code)
+            guard role == .joining(code: code) else { return }
+            self.key = key
+            let browser = MCNearbyServiceBrowser(peer: phone, serviceType: Self.serviceType)
+            browser.delegate = self
+            browser.startBrowsingForPeers()
+            self.browser = browser
+        }
         joinDeadline = Task {
             try? await Task.sleep(for: Self.joinPatience)
             guard !Task.isCancelled, case .joining = role else { return }
@@ -165,6 +188,8 @@ final class PeerLink: NSObject {
         for retry in retries.values { retry.cancel() }
         retries = [:]
         admission.withLock { $0 = nil }
+        key = nil
+        wantsAdvertising = false
         advertiser?.stopAdvertisingPeer()
         advertiser = nil
         browser?.stopBrowsingForPeers()
@@ -180,11 +205,11 @@ final class PeerLink: NSObject {
 
     /// Sends to everyone in the conversation, or to `peers` only.
     func send(_ message: PeerMessage, to peers: [MCPeerID]? = nil) {
-        guard let session else { return }
+        guard let session, let key else { return }
         let targets = peers ?? admittedPeers
         guard !targets.isEmpty else { return }
         do {
-            try session.send(try message.encoded(), toPeers: targets, with: .reliable)
+            try session.send(try key.seal(try message.encoded()), toPeers: targets, with: .reliable)
         } catch {
             Diagnostics.link.error("send failed: \(error.localizedDescription)")
         }
@@ -259,7 +284,16 @@ final class PeerLink: NSObject {
     }
 
     private func received(_ data: Data, from peer: MCPeerID) {
-        guard let raw = PeerMessage.decode(data) else {
+        guard let opened = key?.open(data) else {
+            Diagnostics.link.error("dropped a message not sealed with this conversation's code")
+            if role == .waiting || role == .guest, guests.isAdmitted(peer.displayName) {
+                // Whoever accepted the invitation doesn't have the code: not the host it should have been.
+                leave()
+                onJoinFailed?(.notFound)
+            }
+            return
+        }
+        guard let raw = PeerMessage.decode(opened) else {
             Diagnostics.link.error("dropped an unreadable message")
             return
         }
@@ -301,11 +335,12 @@ final class PeerLink: NSObject {
     }
 
     private func found(_ peer: MCPeerID) {
-        guard case .joining(let code) = role, let session, let browser,
+        guard case .joining = role, let session, let browser, let key,
               inviting.insert(peer.displayName).inserted
         else { return }
         // Every nearby host is asked; only the one showing this code accepts.
-        browser.invitePeer(peer, to: session, withContext: Data(code.utf8), timeout: Self.invitationTimeout)
+        let invitation = key.invitation(guest: phone.displayName, host: peer.displayName)
+        browser.invitePeer(peer, to: session, withContext: invitation, timeout: Self.invitationTimeout)
     }
 }
 
@@ -348,8 +383,11 @@ extension PeerLink: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNear
         _ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
         withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void
     ) {
-        let offered = context.map { String(decoding: $0, as: UTF8.self) }
-        let session = admission.withLock { admission in admission?.code == offered ? admission?.session : nil }
+        let guest = peerID.displayName
+        let session = admission.withLock { admission in
+            guard let admission, let context, admission.key.accepts(context, guest: guest, host: admission.host) else { return nil as MCSession? }
+            return admission.session
+        }
         if session == nil { Diagnostics.link.info("declined a join with the wrong code") }
         invitationHandler(session != nil, session)
     }
