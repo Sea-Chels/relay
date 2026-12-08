@@ -150,15 +150,49 @@ import Testing
                 if let event = vad.process(level: level, duration: step) { events.append((clock, event)) }
             }
         }
-        run(-65, 1)
-        for _ in 0..<20 { run(-25, 0.25); run(-40, 0.06) }
-        run(-40, 0.35)
-        // Softer syllables after the breath: about 9 dB over the floor (near -44 here), under the onset margin.
-        for _ in 0..<10 { run(-35, 0.25); run(-40, 0.06) }
+        run(-50, 1)
+        for _ in 0..<20 { run(-25, 0.25); run(-45, 0.06) }
+        run(-50, 0.36)
+        // Softer syllables after the breath, in a room at -50 dB: 8.5 dB over it, under the onset margin.
+        for _ in 0..<10 { run(-41.5, 0.25); run(-50, 0.06) }
         let kinds = events.map(\.1)
         #expect(kinds.prefix(3) == [.started, .ended, .started])
         if events.count >= 3 {
             #expect(events[2].0 - events[1].0 < 0.5)
         }
+    }
+}
+
+@Suite struct NonstopTalkTests {
+    /// A minute of talking with only the short gaps between words, in a quiet room: every second of it
+    /// is inside some sentence. Before, the floor crept up to the voice and seconds of it went unheard.
+    @Test func aMinuteOfNonstopTalkIsHeardThroughout() {
+        var vad = VoiceActivityDetector()
+        let step = 0.02
+        var clock = 0.0, speaking = 0.0, wasSpeaking = false
+        func run(_ level: Float, _ seconds: Double) {
+            for _ in 0..<Int((seconds / step).rounded()) {
+                clock += step
+                _ = vad.process(level: level, duration: step)
+                if clock > 1.5 && vad.isSpeaking { speaking += step }
+                wasSpeaking = vad.isSpeaking
+            }
+        }
+        run(-60, 1)
+        let talkStart = clock
+        for index in 0..<200 {
+            run(-24 - Float(index % 3) * 2, 0.24)
+            run(-46, 0.06)
+        }
+        let talked = clock - talkStart
+        #expect(speaking / talked > 0.95, "heard \(Int(speaking / talked * 100))% of the talking")
+    }
+
+    @Test func quietestRecentFollowsTheGapsNotTheVoice() {
+        var quietest = QuietestRecent(window: 2)
+        for _ in 0..<50 { quietest.add(-25, duration: 0.02); quietest.add(-48, duration: 0.02) }
+        #expect(quietest.level == -48)
+        for _ in 0..<200 { quietest.add(-30, duration: 0.02) }
+        #expect(quietest.level == -30, "older gaps leave the window")
     }
 }

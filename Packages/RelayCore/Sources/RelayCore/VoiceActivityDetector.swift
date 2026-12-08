@@ -30,6 +30,10 @@ public struct VoiceActivityDetector: Sendable {
         /// (walking into a café) still becomes background instead of an endless "utterance".
         public var floorRiseTimeWhileSpeaking: TimeInterval = 8
         public var floorFallTime: TimeInterval = 0.25
+        /// The floor rises no higher than the quietest moment in this many seconds (see `QuietestRecent`).
+        /// Rising toward the level itself let the voice become the floor in long nonstop talking, and five
+        /// seconds of speech went unheard on an iPhone.
+        public var floorWindow: TimeInterval = 4
         public var initialFloor: Float = -60
 
         public init() {}
@@ -49,6 +53,7 @@ public struct VoiceActivityDetector: Sendable {
     private var quietFor: TimeInterval = 0
     private var speakingFor: TimeInterval = 0
     private var heardFor: TimeInterval = 0
+    private var quietest: QuietestRecent
     /// Seconds left in which a sentence cut mid-talk (at a breath, or for running long) is taken up again
     /// at the lower `holdMargin`, with the floor still rising slowly: the talking never stopped, and
     /// treating it as fresh let the floor climb toward the voice and lost seconds of it.
@@ -57,12 +62,14 @@ public struct VoiceActivityDetector: Sendable {
     public init(settings: Settings = Settings()) {
         self.settings = settings
         self.noiseFloor = settings.initialFloor
+        self.quietest = QuietestRecent(window: settings.floorWindow)
     }
 
     /// Feed one buffer's level (dBFS) and length in seconds; returns an event when an utterance starts or ends.
     public mutating func process(level: Float, duration: TimeInterval) -> Event? {
         guard duration > 0, level.isFinite else { return nil }
         heardFor += duration
+        quietest.add(level, duration: duration)
         guard heardFor > settings.warmUp else {
             learnRoom(level, over: duration)
             return nil
@@ -115,13 +122,14 @@ public struct VoiceActivityDetector: Sendable {
     }
 
     private mutating func adaptFloor(to level: Float, over duration: TimeInterval) {
-        let timeConstant = if level < noiseFloor {
-            settings.floorFallTime
-        } else {
-            isSpeaking || carryOn > 0 ? settings.floorRiseTimeWhileSpeaking : settings.floorRiseTime
+        if level < noiseFloor {
+            noiseFloor += (level - noiseFloor) * Float(min(1, duration / settings.floorFallTime))
+            return
         }
-        let blend = Float(min(1, duration / timeConstant))
-        noiseFloor += (level - noiseFloor) * blend
+        let ceiling = min(level, quietest.level ?? level)
+        guard ceiling > noiseFloor else { return }
+        let riseTime = isSpeaking || carryOn > 0 ? settings.floorRiseTimeWhileSpeaking : settings.floorRiseTime
+        noiseFloor += (ceiling - noiseFloor) * Float(min(1, duration / riseTime))
     }
 }
 
