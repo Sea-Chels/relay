@@ -31,7 +31,8 @@ extension AppModel {
     ///
     /// Audio: `-debugListen` turns the mic on; `-debugInterrupt` then posts the notice iOS sends when a
     /// call or Siri takes the mic, and logs the listening state after. `-debugSwitchMic` then switches
-    /// the mic as a swipe on the orb does and logs which mics were offered.
+    /// the mic as a swipe on the orb does and logs which mics were offered. `-debugAfter SECONDS` waits
+    /// that long first, so either can land in the middle of a sentence.
     ///
     /// Start requests: `-debugRequestListen` asks to listen the way Siri and Shortcuts do (before any
     /// `-debugGuess`, so a PIN makes it wait); the listening state is logged after the guesses.
@@ -180,6 +181,9 @@ extension AppModel {
                 debug listening state \(String(describing: self.listener.state), privacy: .public); \
                 not ready: \(missing.joined(separator: ", "), privacy: .public)
                 """)
+        }
+        if let seconds = value(after: "-debugAfter").flatMap(Double.init) {
+            try? await Task.sleep(for: .seconds(seconds))
         }
         if arguments.contains("-debugSwitchMic") {
             Diagnostics.speech.info("debug mics offered \(String(describing: self.listener.micOptions), privacy: .public)")
