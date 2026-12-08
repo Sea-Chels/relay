@@ -377,7 +377,7 @@ final class ListeningController {
             if number != nil { drafting = nil }
             let talkStart = since.addingTimeInterval(onset)
             resolve(
-                from: start, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples,
+                from: start, onset: onset, through: finalizeThrough, speechSeconds: speechSeconds, samples: samples,
                 talking: talkStart...talkStart.addingTimeInterval(speechSeconds), run: run, number: number,
                 continuesPrevious: continuesPrevious
             )
@@ -403,7 +403,7 @@ final class ListeningController {
 
     /// `ends` lines up with `streams`: each recognizer is finalized through the audio it actually received.
     private func resolve(
-        from start: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float],
+        from start: TimeInterval, onset: TimeInterval, through ends: [TimeInterval], speechSeconds: TimeInterval, samples: [Float],
         talking: ClosedRange<Date>, run: Int, number: Int?, continuesPrevious: Bool
     ) {
         let work = Array(zip(streams, ends))
@@ -417,6 +417,7 @@ final class ListeningController {
             async let vote = Self.spokenVote(detectorLoad, samples: samples, languages: languages)
             async let rise = Self.finalRise(of: samples)
             let decided: Hypothesis?
+            var change: LanguageSwitch.Change?
             if let accurateLoad {
                 decided = await Self.accurateReading(
                     accurateLoad, samples: samples, languages: languages, vote: await vote,
@@ -424,16 +425,17 @@ final class ListeningController {
                 )
                 await previous?.value
             } else {
-                let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in
+                let readings = await withTaskGroup(of: (hypothesis: Hypothesis, words: [TimedWord])?.self) { group in
                     for (stream, end) in work {
                         group.addTask { try? await stream.reading(from: start, through: end) }
                     }
-                    var collected: [Hypothesis] = []
-                    for await hypothesis in group {
-                        if let hypothesis { collected.append(hypothesis) }
+                    var collected: [(hypothesis: Hypothesis, words: [TimedWord])] = []
+                    for await reading in group {
+                        if let reading { collected.append(reading) }
                     }
                     return collected
                 }
+                let hypotheses = readings.map(\.hypothesis)
                 await previous?.value
                 for hypothesis in hypotheses {
                     Diagnostics.speech.info("""
@@ -449,19 +451,28 @@ final class ListeningController {
                         .map { "\($0.key.rawValue) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")
                     Diagnostics.speech.info("spoken vote: \(summary)")
                 }
-                decided = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
-                case .heard(let hypothesis): hypothesis
-                case .wordless(let language):
-                    await Self.whisperReading(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
-                        .map { Hypothesis(language: language, text: $0, confidence: nil) }
-                case .weak(let reading):
-                    WhisperFallback.better(
-                        of: reading,
-                        and: await Self.whisperReading(
-                            detectorLoad, samples: samples, language: reading.language, speechSeconds: speechSeconds
+                let timed = Dictionary(readings.map { ($0.hypothesis.language, $0.words) }, uniquingKeysWith: +)
+                if let found = LanguageSwitch.find(timed),
+                   let after = await Self.afterChange(
+                       found, start: start, samples: samples, readings: timed, languages: languages, detectorLoad: detectorLoad
+                   ) {
+                    change = found
+                    decided = after
+                } else {
+                    decided = switch LanguageResolver.decide(hypotheses, speechSeconds: speechSeconds, spoken: spoken) {
+                    case .heard(let hypothesis): hypothesis
+                    case .wordless(let language):
+                        await Self.whisperReading(detectorLoad, samples: samples, language: language, speechSeconds: speechSeconds)
+                            .map { Hypothesis(language: language, text: $0, confidence: nil) }
+                    case .weak(let reading):
+                        WhisperFallback.better(
+                            of: reading,
+                            and: await Self.whisperReading(
+                                detectorLoad, samples: samples, language: reading.language, speechSeconds: speechSeconds
+                            )
                         )
-                    )
-                case .nothing: nil
+                    case .nothing: nil
+                    }
                 }
             }
             let contour = await rise
@@ -488,15 +499,37 @@ final class ListeningController {
                 resolved: \(winner?.language.rawValue ?? "nothing (below noise bar)") \
                 \(Diagnostics.milliseconds(since: began)) ms after speech ended
                 """)
-            guard let winner, run > discardedRun else {
+            var before: Hypothesis?
+            if let change {
+                let head = Array(samples.prefix(Self.sampleIndex(change.at - start)))
+                let headRise = Intonation.measure(await Self.finalRise(of: head))?.semitones
+                let reading = change.before
+                before = Hypothesis(
+                    language: reading.language,
+                    text: QuestionMark.punctuate(reading.text, language: reading.language, finalRise: headRise),
+                    confidence: reading.confidence
+                )
+            }
+            guard winner != nil || before != nil, run > discardedRun else {
                 if let number { onDraft?(number, nil) }
                 return
             }
-            onUtterance?(Heard(
-                number: number, hypothesis: winner, start: talking.lowerBound, end: talking.upperBound,
-                level: AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate),
-                continuesPrevious: continuesPrevious
-            ))
+            let level = AudioMath.speechLevel(of: samples, sampleRate: SpokenLanguageDetector.sampleRate)
+            let changed = change.map {
+                min(talking.upperBound, max(talking.lowerBound, talking.lowerBound.addingTimeInterval($0.at - onset)))
+            } ?? talking.lowerBound
+            if let before {
+                onUtterance?(Heard(
+                    number: number, hypothesis: before, start: talking.lowerBound, end: changed,
+                    level: level, continuesPrevious: continuesPrevious
+                ))
+            }
+            if let winner {
+                onUtterance?(Heard(
+                    number: before == nil ? number : nil, hypothesis: winner, start: changed, end: talking.upperBound,
+                    level: level, continuesPrevious: before == nil && continuesPrevious
+                ))
+            }
         }
     }
 }

@@ -69,7 +69,7 @@ final class LanguageStream {
     static func transcriber(for locale: Locale) -> SpeechTranscriber {
         SpeechTranscriber(
             locale: locale, transcriptionOptions: [],
-            reportingOptions: [], attributeOptions: [.transcriptionConfidence]
+            reportingOptions: [], attributeOptions: [.transcriptionConfidence, .audioTimeRange]
         )
     }
 
@@ -153,8 +153,9 @@ final class LanguageStream {
         return languageStream
     }
 
-    /// Finalizes everything up to `end` and returns this language's reading of the utterance that began at `start`.
-    func reading(from start: TimeInterval, through end: TimeInterval) async throws -> Hypothesis {
+    /// Finalizes everything up to `end` and returns this language's reading of the utterance that began at `start`,
+    /// with its words timed (without dictation's corrections) so a change of speaker can be found.
+    func reading(from start: TimeInterval, through end: TimeInterval) async throws -> (hypothesis: Hypothesis, words: [TimedWord]) {
         try await analyzer.finalize(through: CMTime(seconds: end, preferredTimescale: Self.timescale))
         let finalized = ContinuousClock.now
         let deadline = finalized + Self.resultArrivalTimeout
@@ -184,9 +185,33 @@ final class LanguageStream {
             heard = merged.text
             Diagnostics.speech.info("\(self.language.rawValue) took \(merged.replaced) listed words from dictation")
         }
-        return Hypothesis(
+        let hypothesis = Hypothesis(
             language: language, text: TranscriptText.tidy(heard), confidence: Self.meanConfidence(of: text)
         )
+        return (hypothesis, Self.words(in: text))
+    }
+
+    /// Untimed text between words (spaces, punctuation) stays with the word before it.
+    private static func words(in text: AttributedString) -> [TimedWord] {
+        var words: [TimedWord] = []
+        var untimed = ""
+        for run in text.runs {
+            let piece = String(text[run.range].characters)
+            guard let range = run[AttributeScopes.SpeechAttributes.TimeRangeAttribute.self] else {
+                if let last = words.popLast() {
+                    words.append(TimedWord(start: last.start, end: last.end, text: last.text + piece, confidence: last.confidence))
+                } else {
+                    untimed += piece
+                }
+                continue
+            }
+            words.append(TimedWord(
+                start: range.start.seconds, end: range.end.seconds, text: untimed + piece,
+                confidence: run[AttributeScopes.SpeechAttributes.ConfidenceAttribute.self]
+            ))
+            untimed = ""
+        }
+        return words
     }
 
     func stop() async {

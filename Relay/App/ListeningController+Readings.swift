@@ -72,6 +72,40 @@ extension ListeningController {
         return picked
     }
 
+    static func sampleIndex(_ seconds: TimeInterval) -> Int {
+        max(0, Int(seconds * SpokenLanguageDetector.sampleRate))
+    }
+
+    /// The words after a change of speaker (see `LanguageSwitch`): nil unless the language ID hears another
+    /// seated language there. Its recognizer's words when it caught them, otherwise Whisper's; a confirmed
+    /// change whose words neither caught still ends the first person's message at the change.
+    static func afterChange(
+        _ change: LanguageSwitch.Change, start: TimeInterval, samples: [Float], readings: [LanguageID: [TimedWord]],
+        languages: [LanguageID], detectorLoad: Task<SpokenLanguageDetector?, Never>?
+    ) async -> Hypothesis?? {
+        let cut = sampleIndex(change.at - start)
+        let head = Array(samples.prefix(cut)), tail = Array(samples.dropFirst(cut))
+        let seconds = Double(tail.count) / SpokenLanguageDetector.sampleRate
+        guard seconds >= LanguageSwitch.Settings().minimumSeconds,
+              let before = await spokenVote(detectorLoad, samples: head, languages: languages),
+              let after = await spokenVote(detectorLoad, samples: tail, languages: languages)
+        else { return nil }
+        let leaders = [before, after].map { SpokenLanguage.leader(of: $0) }.map {
+            "\($0?.language.rawValue ?? "none") \(String(format: "%.2f", $0?.probability ?? 0))"
+        }
+        Diagnostics.speech.info("""
+            \(change.before.language.rawValue) recognizer lost track \(change.at - start, format: .fixed(precision: 2))s in; \
+            vote before: \(leaders[0]), after: \(leaders[1])
+            """)
+        guard let language = LanguageSwitch.confirmed(before: before, after: after, change: change) else { return nil }
+        if let heard = LanguageSwitch.tail(readings[language] ?? [], after: change.at, language: language) {
+            Diagnostics.speech.info("words after the change from the \(language.rawValue) recognizer")
+            return .some(heard)
+        }
+        let whispered = await whisperReading(detectorLoad, samples: tail, language: language, speechSeconds: seconds)
+        return .some(whispered.map { Hypothesis(language: language, text: $0, confidence: nil) })
+    }
+
     /// The sound was clearly `language` but its recognizer wrote nothing or a fragment: ask Whisper for the words.
     static func whisperReading(
         _ detectorLoad: Task<SpokenLanguageDetector?, Never>?, samples: [Float], language: LanguageID,
