@@ -35,23 +35,3 @@ extension LanguageID {
         }
     }
 }
-
-/// How one Cohere pass over a sentence fits Relay's choice of language.
-public enum CohereReading {
-    /// The language to tell the model, nil to let it pick. Told the wrong language, it still writes what
-    /// was said; the hint matters on short clips ("네" came out as "Big." without it). So it gets the
-    /// only seated language, or Whisper's leading one when Whisper voted.
-    public static func prompt(vote: [LanguageID: Double]?, seated: [LanguageID]) -> LanguageID? {
-        if seated.count == 1 { return seated.first }
-        return vote.flatMap(SpokenLanguage.leader(of:))?.language
-    }
-
-    /// Which seated language the text is in: the one whose script it's written in; between languages
-    /// sharing a script, the one the model was told, else the first seated.
-    public static func language(of text: String, prompted: LanguageID?, seated: [LanguageID]) -> LanguageID? {
-        guard let best = seated.map({ $0.info.script.share(in: text) }).max(), best > 0 else { return prompted ?? seated.first }
-        let matching = seated.filter { $0.info.script.share(in: text) == best }
-        if let prompted, matching.contains(prompted) { return prompted }
-        return matching.first
-    }
-}

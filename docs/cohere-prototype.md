@@ -80,7 +80,7 @@ Settings → Speech recognition → **Higher accuracy** (`SpeechEngine`, off by 
   work as before.
 - **Fallbacks:** Standard is used for Cantonese (Cohere has no Cantonese), when the model isn't in the
   build, and in the simulator.
-- **Not yet:** confidence (so no "may be misheard" marks) and words to listen for. The Settings text says so.
+- Confidence and words to listen for came in step 4 (below).
 
 **On the iPhone 16 Pro (Release-optimized build, Mac `say` played to the phone across the room):**
 
@@ -118,7 +118,46 @@ The original plan for steps 2 and 3:
 - Put it behind a `Recognizer` protocol both engines implement, so the resolver and the rest of the app
   don't care which ran.
 
-### 4. Close the gaps
+### 4. Close the gaps: done (2026-12-07) except code-switching
+
+**Confidence.** The decoder's mean token probability, calibrated on the misheard benchmark's 260 clips
+(`docs/benchmarks/misheard/`, the same sentences, voices and noise levels; `cohere-cli --snr`). Below
+0.88 it flagged 58 clips, 52 of them misheard: precision 0.90, recall 0.62. Apple's 0.85 had 0.88 and
+0.64. `CohereReading.calibrated` maps 0.88 onto `Misheard.cutoff`, so one cutoff serves both engines.
+
+The same run compared the two engines' errors (word errors in English, character errors in Korean):
+
+| | Clean | 10 dB | 5 dB | 0 dB |
+|---|---|---|---|---|
+| English, Apple / Cohere | 10.0% / 6.4% | 14.1% / 8.8% | 18.1% / 9.6% | 25.3% / 18.9% |
+| Korean, Apple / Cohere | 1.1% / 3.0% | 4.6% / 5.7% | 6.0% / 21.5% | 21.5% / 116% |
+
+Cohere is better in English at every level. **In Korean it falls apart in heavy noise:** at 0 dB it
+writes unrelated text, sometimes in Vietnamese or Arabic. Its confidence is low on most of those, so
+they get the "may be misheard" marker. The Settings text says Korean can come out worse in loud places.
+
+**Short clips.** Short or unclear sentences (under 4 s, or Whisper less than 0.8 sure) get one pass per
+seated language. The reading written in the script of the language it was told wins, then the highest
+confidence. Told the wrong language, Cohere still writes English as English ("yes." when told Korean),
+but forces short Korean into English ("네" as "Big."). This picked the right language and text on all 20
+one- and two-word test clips (`CohereReadingTests`).
+
+**Words to listen for.** Cohere ignores a word list as context: put after `<|startofcontext|>`, it fixed
+one name, broke none, and blanked one sentence entirely. So `WordList.correct` puts listed names back
+afterward. Capitalized spans of up to 3 words are compared with each entry by a rough sound key
+(consonants grouped by sound, vowels as one) and by spelling. On Cohere's output for the name sentences,
+clean and noisy, every change was right ("Jun Ho … Dahaiyan … Xiangzu" → "Joon-ho … Dohyun … Seongsu").
+It changed none of the roughly 500 everyday sentences in the misheard benchmark's outputs. It misses
+names heard as very different sounds ("Zia Ian" for Seoyeon, "Tebow" for Thibault). Like dictation, it
+runs for English and Spanish only.
+
+**On the phone:** "Yes." and "좋아요." were read in the right language (2 passes each, about 0.35 s after
+speech ended), and a sentence with 3 listed names had all 3 put back. Twice, listening opened on room
+noise and held one 9-second stretch open around "네.". Once that stretch came out as nothing; once as a
+65-character English message with high confidence. Whether that was invented text can't be told from
+the logs, which never hold text. Step 5's real-conversation set should check for invented text in noise.
+
+The original plan for step 4:
 
 | Gap | Why it matters | Approach to try |
 |---|---|---|

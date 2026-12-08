@@ -66,7 +66,7 @@ public enum WordList {
         return each.allSatisfy { $0 != nil } ? each.compactMap { $0 } : nil
     }
 
-    private static func trailingPunctuation(of token: String) -> String {
+    static func trailingPunctuation(of token: String) -> String {
         String(token.reversed().prefix { !$0.isLetter && !$0.isNumber }.reversed())
     }
 

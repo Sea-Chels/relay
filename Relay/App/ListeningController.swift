@@ -355,6 +355,7 @@ final class ListeningController {
         let work = Array(zip(streams, ends))
         let languages = engine == .higherAccuracy ? self.languages : streams.map(\.language)
         let accurateLoad = engine == .higherAccuracy ? self.accurateLoad : nil
+        let words = listenFor
         let detectorLoad = self.detectorLoad
         let began = ContinuousClock.now
         let previous = resolving
@@ -363,7 +364,10 @@ final class ListeningController {
             async let rise = Self.finalRise(of: samples)
             let decided: Hypothesis?
             if let accurateLoad {
-                decided = await Self.accurateReading(accurateLoad, samples: samples, languages: languages, vote: await vote)
+                decided = await Self.accurateReading(
+                    accurateLoad, samples: samples, languages: languages, vote: await vote,
+                    speechSeconds: speechSeconds, words: words
+                )
                 await previous?.value
             } else {
                 let hypotheses = await withTaskGroup(of: Hypothesis?.self) { group in

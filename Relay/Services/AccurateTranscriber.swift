@@ -35,9 +35,8 @@ actor AccurateTranscriber {
     }
 
     /// `samples` are 16 kHz mono. `language` nil lets the model pick.
-    func transcribe(_ samples: [Float], language: LanguageID?) throws -> String {
+    func transcribe(_ samples: [Float], language: LanguageID?) throws -> Transcriber.Reading {
         try transcriber.transcribe(samples, language: language?.cohereCode, maxTokens: Self.tokenBudget(samples: samples.count))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Far more tokens than anyone can say in the clip (Korean runs about 12 a second), so a model stuck

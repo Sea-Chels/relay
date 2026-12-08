@@ -221,7 +221,7 @@ OK. Each step's status is kept up to date here.
 
 ## After the cycle
 
-### Cohere Transcribe 2 Nano on the iPhone. Status: in progress (steps 1–3 done; opt-in setting shipped)
+### Cohere Transcribe 2 Nano on the iPhone. Status: in progress (steps 1–4 done; opt-in setting shipped)
 - The Mac benchmark found it clearly more accurate than Apple's recognizer
   (`docs/benchmarks/speech-apple-vs-cohere-transcribe.md`).
 - The phone prototype and its benchmarks are stepped out in `docs/cohere-prototype.md`: speed, accuracy
@@ -230,6 +230,7 @@ OK. Each step's status is kept up to date here.
   5-second clip and 356 MB peak.
 - Steps 2–3: opt-in Settings → Speech recognition → Higher accuracy. The model is bundled, and Cohere
   reads each finished sentence in place of Apple's recognizers: about 0.2–0.3 s after speech ends on
-  the phone. Standard is the default and the fallback (Cantonese, builds without the model). Next:
-  confidence and the word list (step 4), then the real-conversation and battery test (step 5) before it
-  could become the default.
+  the phone. Standard is the default and the fallback (Cantonese, builds without the model).
+- Step 4: "may be misheard" marks from calibrated confidence, sound-alike name correction for words to
+  listen for, and per-language passes for short turns. Found: Cohere's Korean falls apart in heavy noise
+  (21.5% errors at 5 dB against Apple's 6.0%). Next: the real-conversation and battery test (step 5).

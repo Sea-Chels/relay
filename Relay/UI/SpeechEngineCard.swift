@@ -23,7 +23,7 @@ struct SpeechEngineCard: View {
     private var detail: String {
         switch model.settings.speechEngine {
         case .standard:
-            return "Apple's speech recognition. Fastest, and marks messages that may be misheard."
+            return "Apple's speech recognition, on this phone. Best for Korean in loud places."
         case .higherAccuracy:
             guard AccurateTranscriber.isBundled() else {
                 return "This build doesn't include the higher-accuracy model, so Standard is used."
@@ -33,7 +33,7 @@ struct SpeechEngineCard: View {
                 let names = unsupported.map(\.info.englishName).joined(separator: " and ")
                 return "\(names) isn't supported yet, so Standard is used while it's seated."
             }
-            return "Makes about half as many mistakes in English and fewer in Korean, on this phone. Each message takes a moment longer, uses more battery, and doesn't use words to listen for or mark messages that may be misheard."
+            return "Makes far fewer mistakes in English, on this phone. In loud places Korean can come out worse than Standard. Uses more battery."
         }
     }
 }

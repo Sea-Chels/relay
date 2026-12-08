@@ -37,28 +37,39 @@ extension ListeningController {
         }
     }
 
-    /// Cohere's reading of the whole sentence, told the language Whisper heard (see `CohereReading`).
-    /// It reports no confidence, so its messages never get a "may be misheard" marker.
+    /// Cohere's reading of the whole sentence: one pass, or one per seated language when it's short or
+    /// Whisper isn't sure (see `CohereReading`), then listed words put back (see `WordList.correct`).
     static func accurateReading(
         _ load: Task<AccurateTranscriber?, Never>, samples: [Float], languages: [LanguageID],
-        vote: [LanguageID: Double]?
+        vote: [LanguageID: Double]?, speechSeconds: TimeInterval, words: [String]
     ) async -> Hypothesis? {
         guard !samples.isEmpty, let transcriber = await load.value else { return nil }
-        let prompt = CohereReading.prompt(vote: vote, seated: languages)
         let began = ContinuousClock.now
-        do {
-            let text = try await transcriber.transcribe(samples, language: prompt)
-            let language = CohereReading.language(of: text, prompted: prompt, seated: languages)
-            Diagnostics.speech.info("""
-                higher accuracy: chars \(text.count), told \(prompt?.rawValue ?? "nothing", privacy: .public), \
-                read as \(language?.rawValue ?? "none", privacy: .public), \(Diagnostics.milliseconds(since: began)) ms
-                """)
-            guard let language, TranscriptText.hasWords(text) else { return nil }
-            return Hypothesis(language: language, text: text, confidence: nil)
-        } catch {
-            Diagnostics.speech.error("higher accuracy failed: \(error.localizedDescription)")
-            return nil
+        var passes: [CohereReading.Pass] = []
+        for language in CohereReading.passes(vote: vote, seated: languages, speechSeconds: speechSeconds) {
+            do {
+                let reading = try await transcriber.transcribe(samples, language: language)
+                passes.append(CohereReading.Pass(
+                    told: language, text: reading.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                    confidence: reading.confidence
+                ))
+            } catch {
+                Diagnostics.speech.error("higher accuracy failed in \(language.rawValue, privacy: .public): \(error.localizedDescription)")
+            }
         }
+        guard var picked = CohereReading.pick(passes, seated: languages) else { return nil }
+        var replaced = 0
+        if picked.language.info.wordListUsesDictation, !words.isEmpty {
+            let corrected = WordList.correct(picked.text, words: words)
+            replaced = corrected.replaced
+            picked = Hypothesis(language: picked.language, text: corrected.text, confidence: picked.confidence)
+        }
+        Diagnostics.speech.info("""
+            higher accuracy: \(passes.count) passes, read as \(picked.language.rawValue, privacy: .public), \
+            chars \(picked.text.count), confidence \(picked.confidence ?? -1, format: .fixed(precision: 2)), \
+            listed words put back \(replaced), \(Diagnostics.milliseconds(since: began)) ms
+            """)
+        return picked
     }
 
     /// The sound was clearly `language` but its recognizer wrote nothing or a fragment: ask Whisper for the words.

@@ -6,6 +6,19 @@ import MLXNN
 public final class Transcriber {
     public enum Mode: String, Sendable { case clean, verbatim }
 
+    /// The text, with how sure the decoder was of each token it chose (its softmax probability, 0...1).
+    public struct Reading: Sendable {
+        public let text: String
+        public let tokenProbabilities: [Double]
+
+        /// Mean token probability; nil for an empty reading.
+        public var confidence: Double? {
+            tokenProbabilities.isEmpty ? nil : tokenProbabilities.reduce(0, +) / Double(tokenProbabilities.count)
+        }
+
+        public var lowestProbability: Double? { tokenProbabilities.min() }
+    }
+
     private let config: ModelConfig
     private let model: CohereModel
     private let tokenizer: Tokenizer
@@ -35,8 +48,8 @@ public final class Transcriber {
     }
 
     /// `language` is an ISO code Cohere supports ("en", "ko", …), or nil to let it pick.
-    public func transcribe(_ samples: [Float], language: String?, mode: Mode = .clean, maxTokens: Int = 1024) throws -> String {
-        guard !samples.isEmpty else { return "" }
+    public func transcribe(_ samples: [Float], language: String?, mode: Mode = .clean, maxTokens: Int = 1024) throws -> Reading {
+        guard !samples.isEmpty else { return Reading(text: "", tokenProbabilities: []) }
         let prompt = try [config.decoderStartTokenId] + [
             "<|startofcontext|>", "<|startoftranscript|>", "<|pnc|>", "<|\(mode.rawValue)|>", "<|\(language ?? "unklang")|>",
         ].map(tokenizer.specialID)
@@ -51,16 +64,20 @@ public final class Transcriber {
         let cache = decoder.layers.map { _ in KVCache() }
         var ids = MLXArray(prompt.map(Int32.init))[.newAxis]
         var tokens: [Int] = []
+        var probabilities: [Double] = []
         let budget = min(maxTokens, (config.decoderConfig.maxPositionEmbeddings ?? 4096) - prompt.count)
         for _ in 0..<budget {
             let logits = decoder(ids, memory: memory, valid: valid, cache: cache)
-            let next = argMax(logits[0..., -1], axis: -1)
+            let last = logits[0..., -1]
+            let next = argMax(last, axis: -1)
             let token = next.item(Int.self)
             if token == config.eosTokenId { break }
             tokens.append(token)
+            let logProbability = last[0, token] - logSumExp(last[0], axis: -1)
+            probabilities.append(exp(Double(logProbability.asType(.float32).item(Float.self))))
             ids = next[.newAxis]
         }
-        return tokenizer.decode(tokens)
+        return Reading(text: tokenizer.decode(tokens), tokenProbabilities: probabilities)
     }
 
     /// Frees the GPU buffers MLX keeps for reuse; call after the last transcriber is released.
